@@ -213,7 +213,8 @@ static volatile uint32_t job_us;
 
 static void clear_part() {  // чёрный фон своей части пачки
   const uint32_t c0 = hp_on ? esp_cpu_get_cycle_count() : 0;
-  for (int r = 0; r < hb.rows; r++) memset(hb.buf + r * hb.w + (hb.x0 - hb.bx), 0, (hb.x1 - hb.x0 + 1) * 2);
+  for (int r = 0; r < hb.rows; r++)
+    for (int x = hb.x0; x <= hb.x1; x++) hb.buf[r * hb.w + x - hb.bx] = halo_page_px;  // (the project's page: layers.h)
   if (hp_on) hp_cyc[xPortGetCoreID()][HP_CLEAR] += esp_cpu_get_cycle_count() - c0;
 }
 

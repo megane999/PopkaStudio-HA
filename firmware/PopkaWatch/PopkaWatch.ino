@@ -89,6 +89,7 @@ void setup() {
   cfg.buffers = 2;  // (the square with the Radio: Wi-Fi, the stream and the speaker left 5 KB of internal memory with three
                     // band buffers of 15 KB — boards/lcd4b/hardware.md; as the 7″'s hf_tiles(2))
 #endif
+  halo_page(PAGE_COLOR);  // the project's page (layers.h) — what a band is cleared to before it is drawn
   halo_begin(update, draw, cfg);
   power_build();         // the motion sensor (it wakes the board when picked up) and the commands aod, idle, sleep
   steps_build();         // the chip's pedometer, today's steps from flash

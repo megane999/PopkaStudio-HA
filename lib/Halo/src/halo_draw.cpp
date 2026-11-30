@@ -557,6 +557,13 @@ struct RowPaints {
 #define HALO_INLINE inline __attribute__((always_inline))
 #define HALO_FULL_RUNS 4
 
+uint16_t halo_page_px;  // the page's colour for the clear (Halo.h): black until a project says otherwise
+
+void halo_page(uint32_t rgb) {
+  halo_page_px = HALO_PX((uint16_t)(((rgb >> 19 & 31) << 11) | ((rgb >> 10 & 63) << 5) | (rgb >> 3 & 31)));
+}
+
+
 // Пиксели lo..hi со значением маски 15: цвет строки — ровно то, что дал бы pix(…, 15) каждому
 static inline bool full_fill(uint16_t *row, int lo, int hi, const Paint &) {
   return false;  // (one color a call: as before)

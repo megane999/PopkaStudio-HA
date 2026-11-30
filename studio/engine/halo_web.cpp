@@ -169,7 +169,8 @@ static void render() {
       if (x0 > x1) continue;
       const int y = b * HALO_ROWS, rows = min(HALO_ROWS, HALO_H - y);
       hb = {band_buf, y, rows, x0, x1, 0, HALO_W};
-      for (int r = 0; r < rows; r++) memset(band_buf + r * HALO_W + x0, 0, (x1 - x0 + 1) * 2);
+      for (int r = 0; r < rows; r++)
+        for (int x = x0; x <= x1; x++) band_buf[r * HALO_W + x] = halo_page_px;  // (the project's page: layers.h)
       m_draw();
       band_out(y, rows, x0, x1);
       bands++, pixels += (x1 - x0 + 1) * rows;

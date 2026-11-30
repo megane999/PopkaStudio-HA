@@ -1840,6 +1840,9 @@ function screenProps(stage, s) {
     head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : 'Screen',
       face ? null : { title: 'Delete the screen', fn: () => removeScreen(s.id) }),
     face ? h('div', { class: 'group' }, mainChoice(stage), mainScreen() ? swipeWays(stage) : null) : null,
+    // The page behind the screens (Fluvy's light page, or black): one for the whole project (layers.h: PAGE_COLOR)
+    face ? h('div', { class: 'group' }, h('h3', {}, 'Page'),
+      color('Background', () => state.project?.bg || '#000000', (v, k) => change(() => { state.project.bg = v; }, { key: 'bg' }), 'bg')) : null,
     !face && !main && !isGallery(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')
       ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
     weatherPaged(s) ? citiesGroup(stage, s) : null,

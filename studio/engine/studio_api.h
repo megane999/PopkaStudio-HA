@@ -125,6 +125,8 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
   if (deserializeJson(doc, json)) return -1;
   JsonArray all = doc.as<JsonArray>();
   const bool first = face_scr != st_screens;
+  if (JsonObject first_screen = all[0].as<JsonObject>(); first_screen["bg"].is<const char *>())
+    halo_page(strtoul((const char *)first_screen["bg"], nullptr, 16));  // (studio.py: PAGE_COLOR; halo.h: halo_page)
   const int ns = max(1, min((int)all.size(), ST_SCREENS));
   for (int s = 0; s < ns; s++) {
     JsonVariant sv = all[s];  // {"n": its name, "l": its layers} (or just the layers)

@@ -4,6 +4,10 @@
 // screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.
 #pragma once
 
+#ifndef PAGE_COLOR  // the screen's background (Halo.h: halo_page); PopkaStudio writes the project's into its build
+#define PAGE_COLOR 0x000000
+#endif
+
 #define SCREEN_N 1
 #define MAIN_SCREEN -1 // the gallery: a swipe up on the face (-1 — none)
 // The Functions (power.h): Always On when idle, after idle s, the panel in it (of 255); BOOT and PWR: 0 — nothing,

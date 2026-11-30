@@ -618,10 +618,15 @@ def new_layer(kind, n=0):
     return layer
 
 
+def clean_bg(v):
+    """A project's page colour (layers.h: PAGE_COLOR) — black when it is not one."""
+    return int(v[1:], 16) if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) else 0x000000
+
+
 def default_project(board="amoled175", way=None):
     """A new project (6 Nov 2026, the user's word): an empty watch face — a black screen, nothing on it — and the
     Functions off (FUNCTIONS): its first Load is the base Live needs; what the watch shows is added like Lego."""
-    project = {"format": "popkastudio/2", "board": board,
+    project = {"format": "popkastudio/2", "board": board, "bg": "#000000",
                "screens": [{"id": "face", "name": passport(board).get("home", "Watch face"), "x": 0, "y": 0, "layers": [],
                             "face": "blankface"}]}
     way = orientation_of({"board": board, "orientation": way})
@@ -1725,6 +1730,7 @@ def write_sketch(project, folder, meta=None):
          "// moved from HaloWatch's place (dx, dy), the size k, colors, letter spacing, font, icons, a tap opens",
          "// screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.",
          "#pragma once", "", f"#define SCREEN_N {len(screens)}",
+         f"#define PAGE_COLOR 0x{clean_bg(project.get('bg')):06X}  // the screen's background (Halo.h: halo_page)",
          f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)"]
     if main_side(project):  # (only then: a project without it builds the same sketch)
         h.append("#define MAIN_SIDE 1 // the swipes sideways: the gallery to the left, back from the left edge")

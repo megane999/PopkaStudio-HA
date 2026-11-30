@@ -265,7 +265,7 @@ export class Engine {
     if (!this.shown) return void (this.stale = true);  // (off: when it is seen again)
     const index = new Map(screens.map((s, i) => [s.id, i]));
     const main = index.get(state.project?.main) ?? -1;  // the gallery
-    const all = screens.map((s, si) => ({ n: s.name, l: s.layers.map((l) => {
+    const all = screens.map((s, si) => ({ n: s.name, bg: si === 0 ? (state.project?.bg || '#000000') : undefined, l: s.layers.map((l) => {
       const mine = this.pin < 0 || this.pin === si;
       const was = this.applied.get(l.id) || { font: -1, icons: -1, font2: -1, font3: -1, font4: -1 };
       let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1;
