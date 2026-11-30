@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# popkastudio-ha — PopkaStudio-HA (the Home Assistant version) in one command.
+#
+#   ./bin/popkastudio-ha start     start it on http://localhost:8466 (one instance, the browser opens)
+#   ./bin/popkastudio-ha stop      stop every instance of this folder's studio.py
+#   ./bin/popkastudio-ha restart   stop, then start
+#   ./bin/popkastudio-ha status    is it up, and on which branch and commit
+#   ./bin/popkastudio-ha log [N]   the last N lines of its log (default 50)
+#
+# The log and the pid live in build/ (not in git). The port: POPKA_PORT, else 8466.
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT="${POPKA_PORT:-8466}"
+URL="http://localhost:$PORT"
+PY="$DIR/.venv/bin/python"
+RUN="$DIR/build"
+LOG="$RUN/ha.log"
+
+up() { curl -sf -o /dev/null --max-time 2 "$URL/api/about"; }
+pids() { pgrep -f "$DIR/studio/studio.py" 2>/dev/null | tr '\n' ' ' | sed 's/ $//' || true; }
+field() { git -C "$DIR" "$@" 2>/dev/null || echo '?'; }
+
+stop() {
+  local p left
+  p="$(pids)"
+  if [ -z "$p" ]; then echo "PopkaStudio-HA: not running"; return 0; fi
+  echo "PopkaStudio-HA: stopping pid $(echo $p | tr '\n' ' ')"
+  kill $p 2>/dev/null || true
+  for _ in $(seq 1 50); do [ -z "$(pids)" ] && break; sleep 0.1; done
+  left="$(pids)"
+  if [ -n "$left" ]; then kill -9 $left 2>/dev/null || true; sleep 0.2; fi
+  echo "PopkaStudio-HA: stopped"
+}
+
+start() {
+  [ -x "$PY" ] || { echo "PopkaStudio is not installed yet: run $DIR/install.sh" >&2; exit 1; }
+  if up; then echo "PopkaStudio-HA: already running — $URL"; return 0; fi
+  mkdir -p "$RUN"
+  export PATH="$DIR/.tools/bin:$PATH"
+  nohup "$PY" "$DIR/studio/studio.py" >>"$LOG" 2>&1 &
+  local pid=$!
+  echo "$pid" > "$RUN/ha.pid"
+  for _ in $(seq 1 100); do up && break; sleep 0.2; done
+  if ! up; then
+    echo "PopkaStudio-HA: did not start — the log says:" >&2
+    tail -n 20 "$LOG" >&2 || true
+    exit 1
+  fi
+  echo "PopkaStudio-HA: running — $URL"
+  echo "  branch $(field branch --show-current) @ $(field rev-parse --short HEAD), pid $pid"
+  command -v open >/dev/null && open "$URL" || true
+  return 0
+}
+
+status() {
+  if up; then echo "PopkaStudio-HA: running — $URL (pid $(pids | tr '\n' ' '))";
+    echo "  branch $(field branch --show-current) @ $(field rev-parse --short HEAD)"; else echo "PopkaStudio-HA: stopped"; fi
+}
+
+case "${1:-start}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status) status ;;
+  log) tail -n "${2:-50}" "$LOG" ;;
+  *) echo "usage: popkastudio-ha start|stop|restart|status|log [lines]" >&2; exit 2 ;;
+esac

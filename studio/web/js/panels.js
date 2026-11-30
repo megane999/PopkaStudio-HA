@@ -202,6 +202,7 @@ const SHELVES = {
     { name: 'Combined', icon: 'infoline', items: ['pDateSteps', 'pInfoWords', 'pInfoShort', 'pInfoIcons'] },  // (several at once)
     { name: 'Backgrounds', icon: 'stars', items: ['stars', 'parrot'] },
     { name: 'Agent', icon: 'agent', items: ['pAgentFace', 'pAgentOrb'] },  // (agent.h: a look each, its moods in the panel)
+    { name: 'Tiles', icon: 'tile', items: ['tile'] },  // (a device of the house: Fluvy's card — tile.h)
     // the Radio's main screen's parts: onto its screen only (state.js allowedOn)
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
   ],
