@@ -45,6 +45,9 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #include "bt.h"       // Bluetooth (only when it is on)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
 #include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
+#if FN_WIFI && !defined(__EMSCRIPTEN__)
+#include "ha.h"  // Home Assistant over MQTT — the broker from the editor, the entities the tiles follow (ha.h)
+#endif
 
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first
@@ -91,6 +94,9 @@ void setup() {
   steps_build();         // the chip's pedometer, today's steps from flash
   live_build();          // the command live (the editor's Live)
   hello_build();         // the command hello (the editor: is this board ours, and which project)
+#if FN_WIFI && !defined(__EMSCRIPTEN__)
+  ha_begin();            // the broker and the entities (ha.h): with a broker set in the editor
+#endif
   setenv("TZ", TZ, 1), tzset();
   // The time from the computer: studio.py sends "time <seconds since 1970, UTC>" after Flash (also with Wi-Fi: the
   // clock is right at once, before the first sync)

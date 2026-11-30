@@ -972,6 +972,17 @@ def write_wxdata(project, folder):
 
 # ---------- Wi-Fi: the board's network — kept on this Mac only (secrets/wifi.json: not in git, never in a project) ----------
 WIFI_FILE = os.path.join(HERE, "secrets/wifi.json")  # {"current": ssid, "nets": {ssid: password}}
+# Home Assistant's MQTT broker, likewise this Mac's only: {"host", "port", "user", "password", "prefix", "entities": ["fan.ac_fan"]}
+MQTT_FILE = os.path.join(HERE, "secrets/mqtt.json")
+
+
+def mqtt_read():
+    try:
+        with open(MQTT_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) and d.get("host") else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def wifi_read():
@@ -1643,7 +1654,7 @@ def write_sketch(project, folder, meta=None):
                      "pixelart.h", "parrot.h", "bt.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "wifiscan.h", "shade_rect.h", "shade_round.h",
-                     "sclock.h", "agent.h"):
+                     "sclock.h", "agent.h", "ha.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -1711,7 +1722,8 @@ def write_sketch(project, folder, meta=None):
         h.append("#define MAIN_SIDE 1 // the swipes sideways: the gallery to the left, back from the left edge")
     fn = clean_functions(project)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
-    wifi = fn["wifi"]["on"] or radio  # (the Radio brings Wi-Fi along — and Bluetooth goes: both don't fit)
+    # (the Radio brings Wi-Fi along — and Bluetooth goes: both don't fit; so does Home Assistant's broker, ha.h)
+    wifi = fn["wifi"]["on"] or radio or bool(mqtt_read())
     stscreen = any(layer["type"] in STEPS_SCREEN for layer in all_layers)
     steps = any(uses_steps(layer, rect) for layer in all_layers)  # (the pedometer runs)
     act = lambda f: 0 if not f["on"] else {"off": 1, "lock": 2, "aod": 3}[f["act"]]
@@ -1795,6 +1807,21 @@ def write_sketch(project, folder, meta=None):
                     f"#define PW_WIFI_SSID {c_string(pick[0])}\n#define PW_WIFI_PASS {c_string(pick[1])}\n")
     elif os.path.exists(net):
         os.remove(net)
+    # The Home Assistant broker: only into the build copy, like Wi-Fi's password (ha.h reads it)
+    mq, mnet = mqtt_read(), os.path.join(folder, "mqtt_net.h")
+    if os.path.abspath(folder) != os.path.abspath(FIRMWARE) and mq:
+        ents = ",".join(str(e) for e in (mq.get("entities") or []) if str(e).strip())
+        with open(os.open(mnet, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write("// The Home Assistant broker, set in PopkaStudio (secrets/mqtt.json) — written for this build only.\n"
+                    "#pragma once\n"
+                    f"#define PW_MQTT_HOST {c_string(mq['host'])}\n"
+                    f"#define PW_MQTT_PORT {int(mq.get('port') or 1883)}\n"
+                    f"#define PW_MQTT_USER {c_string(mq.get('user') or '')}\n"
+                    f"#define PW_MQTT_PASS {c_string(mq.get('password') or '')}\n"
+                    f"#define PW_HA_PREFIX {c_string(mq.get('prefix') or 'homeassistant')}\n"
+                    f"#define PW_HA_ENTITIES {c_string(ents)}\n")
+    elif os.path.exists(mnet):
+        os.remove(mnet)
     for (iset, scale), name in icons.items():
         h.append(f"static const HaloImage *const {name}[{len(icon_names(iset))}] = {{" +
                  ", ".join(f"&{name}_{k}" for k in icon_names(iset)) + "};")
