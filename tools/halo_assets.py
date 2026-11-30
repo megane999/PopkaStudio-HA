@@ -217,12 +217,19 @@ def fallback_font(spec, main):
     return fb
 
 
+def glyph_missing(font, ch, notdef):
+    """A letter the font has not got: no ink at all, or the very picture of a missing one (.notdef — a box; a font's
+    cmap can name a codepoint and its glyph still be that box, as Google Sans Flex does for Cyrillic)."""
+    m = font.getmask(ch)
+    return not m.getbbox() or (m.size == notdef.size and bytes(m) == bytes(notdef))
+
+
 def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
     font = ImageFont.truetype(path, size)
     set_axes(font, size, axes)
     spare = fallback_font(alt, font) if alt else None
-    has = font_cmap(path) if alt else None
-    spare_has = font_cmap(fallback_font.path) if alt else None
+    notdef = font.getmask("\u0378")  # (a codepoint no font has: this one's .notdef)
+    spare_notdef = spare.getmask("\u0378") if spare else None
     ascent, descent = font.getmetrics()
     line = ascent + descent
     codes = sorted(set(ord(c) for c in chars))
@@ -231,8 +238,8 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
     for cp in codes:
         ch = chr(cp)
         f = font
-        if ch != " " and (not font.getmask(ch).getbbox() or (has is not None and cp not in has)):
-            if spare is not None and spare.getmask(ch).getbbox() and (spare_has is None or cp in spare_has):
+        if ch != " " and glyph_missing(font, ch, notdef):
+            if spare is not None and not glyph_missing(spare, ch, spare_notdef):
                 f = spare  # (a letter the main font has not got: from the spare one, on the same baseline)
             else:
                 missing.append(ch)

@@ -576,7 +576,7 @@ CHARS = {"date": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ, "', "clock": 'digits ":-"'
          "arc": 'digits ":"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
          "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
          "curve": 'digits latin punct', "weekarc": '"MTWFS"', "infoline": 'digits latin punct',
-         "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin punct'}
+         "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin cyrillic punct'}
 # The Radio's parts: names and songs from anywhere in the world (Cyrillic — Nunito's: RADIO_WORDS), the button's word
 CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong": f"digits {RADIO_LETTERS}",
               "rbtn": "digits latin punct"})
@@ -710,9 +710,10 @@ def clean_layer(raw):
             layer[key] = DEFAULTS[kind][key]
     if kind == "forecast" and re.fullmatch(r"#[0-9a-fA-F]{6}", str(raw.get("color3", ""))):  # (a rectangle's: its line)
         layer["color3"] = raw["color3"]
-    for key in ("text", "subtitle"):  # the gallery's fonts have Latin letters (and punctuation)
-        if key in layer:
-            layer[key] = "".join(c for c in str(layer[key]) if " " <= c <= "~")[:TEXT_LEN - 1]
+    for key in ("text", "subtitle"):  # a layer's words: printable, kept inside the firmware's room (UTF-8 bytes; the
+        if key in layer:                # fonts have their letters — the gallery's Latin, a tile's Russian too — tile.h,
+            v = "".join(c for c in str(layer[key]) if c.isprintable())  # studio.py: CHARS)
+            layer[key] = v.encode("utf-8")[:TEXT_LEN - 1].decode("utf-8", "ignore")
     if "sparkles" in layer:  # (before: on or off — on was "around")
         v = layer["sparkles"]
         layer["sparkles"] = v if v in SPARKLES else "off" if v is False else "screen"
@@ -1421,7 +1422,7 @@ def font_spec(layer, rect=False):
     else:
         size, weight, width = layer["size"], layer["weight"], layer["width"]
     axes = f"wght={weight}" + (f",wdth={width}" if width != 100 else "") + ",ROND=100"
-    return f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}" + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS else "")
+    return f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}" + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind == "tile" else "")
 
 
 def font2_spec(layer, rect=False):
