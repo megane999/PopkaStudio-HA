@@ -63,6 +63,7 @@ const ICON = {
   stepring: '<svg viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 1-5.7 7.9"/></svg>',
   batring: '<svg viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 1-5.7 7.9"/><rect x="6.2" y="6" width="3.6" height="5" rx=".8"/><path d="M7.2 5.2h1.6"/></svg>',
   weekarc: '<svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="2"/><path d="M2.5 9.5h.01M5 6.5h.01M11 6.5h.01M13.5 9.5h.01"/></svg>',
+  tile: '<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.6"/><circle cx="11" cy="5.4" r="1.1" class="f"/></svg>',
   infoline: '<svg viewBox="0 0 16 16"><path d="M2.5 8h3M7.5 8h6"/></svg>',
   forecast: '<svg viewBox="0 0 16 16"><path d="M3 11a2 2 0 0 1 .4-4 3 3 0 0 1 5.8.9A1.6 1.6 0 1 1 9.6 11z"/><path d="M11.5 3.5v1M14 6h-1M13.3 4.2l-.7.7"/></svg>',
   dateframe: '<svg viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M6 2.5h4M6 13.5h4"/></svg>',
@@ -1604,6 +1605,17 @@ function layerProps(stage, l) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Screen'),
       choice('Shows', l.what, DEVS.filter(([k]) => k !== 'bat'), (v) => change(() => { l.what = v; }, { structure: true })),
       color('Accent', () => l.color, upd('color'), 'color')));
+  } else if (l.type === 'tile') {  // a device of the house (Fluvy's tile): its name, the entity, the icon, the palette
+    const entity = () => l.subtitle ?? '';
+    const field = textField('Entity', entity, (v) => change(() => { l.subtitle = v.trim(); }, { structure: true }));
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Device'),
+      words('Name', 'text'), field, iconPicker(() => l.icon, (v) => change(() => { l.icon = v; }))),
+      h('div', { class: 'group' }, h('h3', {}, 'Card'), scale('Size'),
+        slider('Name size', () => l.size, upd('size'), { min: 8, max: 60, unit: 'px', key: 'size' }),
+        slider('State size', () => l.size2, (v, k) => upd('size2')(Math.round(v), k), { min: 8, max: 60, unit: 'px', key: 'size2' }),
+        color('Accent', () => l.color, upd('color'), 'color'),
+        color('Text', () => l.color2, upd('color2'), 'color2'),
+        color('Card', () => l.color3, upd('color3'), 'color3')));
   } else if (l.type === 'card') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'), words('Title', 'text'), words('Subtitle', 'subtitle'),
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),

@@ -37,6 +37,9 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define CX (HALO_W / 2.0f)
 #define CY (HALO_H / 2.0f)
 
+#if FN_WIFI && !defined(__EMSCRIPTEN__)
+#include "ha.h"  // Home Assistant over MQTT — the broker from the editor, the entities the tiles follow (tile.h)
+#endif
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
 #include "face.h"     // the watch face made of layers
 #include "wxfetch.h"  // fresh weather from Open-Meteo over Wi-Fi (only with Wi-Fi)
@@ -45,9 +48,6 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #include "bt.h"       // Bluetooth (only when it is on)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
 #include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
-#if FN_WIFI && !defined(__EMSCRIPTEN__)
-#include "ha.h"  // Home Assistant over MQTT — the broker from the editor, the entities the tiles follow (ha.h)
-#endif
 
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first

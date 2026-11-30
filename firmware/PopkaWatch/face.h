@@ -102,7 +102,8 @@ enum : uint8_t {
   // line, a barometer, what to wear, a buddy, pixel weather, the next five days
   FL_WXDIGITS, FL_WXCURVE, FL_WXBARO, FL_WXWEAR, FL_WXBUDDY, FL_WXPIXEL, FL_WXWEEK,
   FL_POMODORO,  // Pomodoro: focus intervals and breaks, a screen of its own (settings.h, pomodoro.h)
-  FL_AGENT      // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_AGENT,     // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_TILE       // a device of the house as a card: Fluvy's tile (tile.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -308,6 +309,7 @@ static float face_base_x(const FaceLayer &) {
   return CX;
 }
 static float face_base_y(const FaceLayer &L) {
+  if (L.kind == FL_TILE) return CY;  // (a tile: the middle of the screen, moved by dx, dy)
   return L.kind == FL_DATE ? FACE_DATE_Y : L.kind == FL_CLOCK ? FACE_TIME_Y : PILL_Y;  // (steps — where the pill is)
 }
 #else
@@ -337,9 +339,10 @@ static float face_base_y(const FaceLayer &L) {
 #define RH_CLOCK_Y 282.0f
 #endif
 static float face_base_x(const FaceLayer &L) {
-  return L.kind == FL_DATE ? RH_MARGIN : L.kind == FL_WEATHER ? W - RH_MARGIN : CX;
+  return L.kind == FL_TILE ? CX : L.kind == FL_DATE ? RH_MARGIN : L.kind == FL_WEATHER ? W - RH_MARGIN : CX;
 }
 static float face_base_y(const FaceLayer &L) {
+  if (L.kind == FL_TILE) return CY;  // (a tile: the middle of the screen, moved by dx, dy)
   return L.kind == FL_CLOCK ? RH_CLOCK_Y : RH_LINE_Y;
 }
 #endif
@@ -392,6 +395,7 @@ static void box_add(float *box, const HaloItem &it) {
 
 static int screen_pages(const FaceScreen &S);  // (how many pages it swipes through: the dots)
 #include "gallery.h"   // the gallery's layers
+#include "tile.h"      // the house's tiles (Fluvy's cards) — after the gallery: the icon font is its
 #include "wxscreen.h"  // the Weather screen's layers
 #include "settings.h"  // Display and Battery (HaloWatch's Settings sections)
 #if !HAS_RADIO  // (the Radio's main screen's parts: radio.h, in a firmware with the Radio)
@@ -619,6 +623,7 @@ static void face_build() {
 // Every frame, whatever is on screen: the clock and the date, the rolls and the icon spring
 static void face_tick(float dt) {
   static uint32_t checked;
+  tile_tick(dt);  // the tiles' springs (and the broker's word, in tile_draw)
   if (fc_cmd_wx != -1) face_weather(fc_cmd_wx < 0 ? -1 : fc_cmd_wx), fc_cmd_wx = -1;
   if (fc_cmd_demo) face_demo(), fc_cmd_demo = false;
   bool now_check = halo_ms() - checked >= 250 || fc_check;
@@ -879,6 +884,10 @@ static void screen_draw(int s) {
     const FaceLayer &L = S.layers[i];
     const FaceRun &R = S.run[i];
     if (L.kind == FL_EDGE) continue;  // (the button at the bottom edge — over the list, after everything)
+    if (L.kind == FL_TILE) {  // (one picture: no rolling items — the card and its finger)
+      if (!L.hidden) tile_draw(L, face_base_x(L) + L.dx, face_base_y(L) + L.dy, i, 1);
+      continue;
+    }
 #if HAS_SHADE
     if (L.kind == FL_SHADE) continue;
 #endif
@@ -1047,6 +1056,7 @@ static bool layer_rect(const FaceScreen &S, int i, float &x, float &y, float &w,
 // finger); a tap anywhere else does nothing
 static void face_update(float) {
   const HaloFinger &f = halo_finger;
+  if (tile_touch(face_scr[0])) return;  // (a tile took the finger: a switch, a level)
   if (!f.tap || f.owner) return;
   const FaceScreen &S = face_scr[0];
   for (int i = S.n - 1; i >= 0; i--) {

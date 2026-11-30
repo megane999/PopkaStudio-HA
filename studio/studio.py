@@ -126,7 +126,7 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rtime": 45, "rname": 46, "rsong": 47, "rbtn": 48, "rline": 49, "rrays": 50, "rplay": 51,
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
-         "pomodoro": 62, "agent": 63}
+         "pomodoro": 62, "agent": 63, "tile": 64}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -330,6 +330,10 @@ DEFAULTS = {
     "batring": {"name": "Battery ring", "scale": 1, "radius": 224, "color": "#6DD58C", "color2": "#2A2B2E"},
     "weekarc": {"name": "Week", "angle": 0, "radius": 190, "size": 18, "weight": 650, "width": 100, "spacing": 0,
                 "color": "#9E9E9E", "color2": "#5E5F64", "color3": "#FF8A80"},
+    # A device of the house (Fluvy's tile): its name, the entity it follows, the icon, the palette's three colours —
+    # the accent, the ink, the card (tile.h)
+    "tile": {"name": "Tile", "text": "AC Fan", "subtitle": "fan.ac_fan", "icon": "fan", "size": 20, "weight": 700,
+             "width": 100, "spacing": 0, "size2": 16, "scale": 1, "color": "#4F6B4A", "color2": "#2B3A28", "color3": "#FCFDFB"},
     "infoline": {"name": "Info line", "format": "words", "size": 18, "weight": 620, "width": 100, "spacing": 0,
                  "color": "#9E9E9E", "color3": "#FF8A80"},
     "forecast": {"name": "Forecast", "angle": 0, "scale": 0.5, "radius": 168, "size": 15, "weight": 700, "width": 100,
@@ -386,7 +390,9 @@ DEFAULTS = {
 PIXEL_ART = ["parrot"]  # the pixel art layers: what is around the picture (p2), its trail (p3)
 # The gallery's icons: Font Awesome (tools/fonts/fa-solid-900.ttf) at HaloWatch's ic24 size; the first five — the
 # icons of HaloWatch's cards (Pages, Alarm, Music, Weather, Settings). The page has the same list (state.js: ICONS)
-ICONS = {"chevron": 0xF054, "bell": 0xF0F3, "music": 0xF001, "sun": 0xF185, "gear": 0xF013, "heart": 0xF004,
+# (a tile's icons: the same Font Awesome faces, and the house's own — a fan, a cover, a socket, a switch)
+ICONS = {"fan": 0xF863, "cover": 0xF2D0, "plug": 0xF1E6, "power": 0xF011,
+         "chevron": 0xF054, "bell": 0xF0F3, "music": 0xF001, "sun": 0xF185, "gear": 0xF013, "heart": 0xF004,
          "moon": 0xF186, "gauge": 0xF624, "clock": 0xF017, "calendar": 0xF073, "envelope": 0xF0E0, "phone": 0xF095,
          "wifi": 0xF1EB, "location": 0xF3C5, "user": 0xF007, "house": 0xF015, "search": 0xF002, "play": 0xF04B,
          "radio": 0xF8D7, "chart": 0xF201, "pulse": 0xF21E, "battery": 0xF240, "bolt": 0xF0E7, "volume": 0xF028, "contrast": 0xF042,
@@ -570,7 +576,7 @@ CHARS = {"date": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ, "', "clock": 'digits ":-"'
          "arc": 'digits ":"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
          "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
          "curve": 'digits latin punct', "weekarc": '"MTWFS"', "infoline": 'digits latin punct',
-         "forecast": 'digits "APM°-"', "dateframe": 'digits latin'}
+         "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin punct'}
 # The Radio's parts: names and songs from anywhere in the world (Cyrillic — Nunito's: RADIO_WORDS), the button's word
 CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong": f"digits {RADIO_LETTERS}",
               "rbtn": "digits latin punct"})
@@ -1415,6 +1421,8 @@ def font_spec(layer, rect=False):
 
 def font2_spec(layer, rect=False):
     """A layer's second font (the Steps pill's shoe) as a halo.conf line without the name; None — it has none."""
+    if layer["type"] == "tile":  # the state line under the name ("On · 70 %")
+        return f"GoogleSansFlex.ttf  {layer['size2']}  digits latin punct  @wght=620,wdth=104,ROND=100"
     if layer["type"] == "sclock":
         return sc_font(layer, 1, rect)
     if rect and layer["type"] == "weekarc":  # (widgets_rect.h: the days' numbers under the letters)
@@ -1558,7 +1566,7 @@ def cached(key, make):
 
 
 # ---------- A layer's numbers on the board: what Load writes into layers.h and Live sends (live.h) ----------
-C3_KINDS = ("steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
+C3_KINDS = ("steps", "weekarc", "dotclock", "infoline", "tile", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
 
 
 def layer_numbers(layer):
@@ -1654,7 +1662,7 @@ def write_sketch(project, folder, meta=None):
                      "pixelart.h", "parrot.h", "bt.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "wifiscan.h", "shade_rect.h", "shade_round.h",
-                     "sclock.h", "agent.h", "ha.h"):
+                     "sclock.h", "agent.h", "ha.h", "tile.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -1723,7 +1731,8 @@ def write_sketch(project, folder, meta=None):
     fn = clean_functions(project)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
     # (the Radio brings Wi-Fi along — and Bluetooth goes: both don't fit; so does Home Assistant's broker, ha.h)
-    wifi = fn["wifi"]["on"] or radio or bool(mqtt_read())
+    tiles_on = [layer for layer in all_layers if layer["type"] == "tile" and not layer.get("hidden")]
+    wifi = fn["wifi"]["on"] or radio or bool(mqtt_read()) or bool(tiles_on)
     stscreen = any(layer["type"] in STEPS_SCREEN for layer in all_layers)
     steps = any(uses_steps(layer, rect) for layer in all_layers)  # (the pedometer runs)
     act = lambda f: 0 if not f["on"] else {"off": 1, "lock": 2, "aod": 3}[f["act"]]
@@ -1810,7 +1819,8 @@ def write_sketch(project, folder, meta=None):
     # The Home Assistant broker: only into the build copy, like Wi-Fi's password (ha.h reads it)
     mq, mnet = mqtt_read(), os.path.join(folder, "mqtt_net.h")
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE) and mq:
-        ents = ",".join(str(e) for e in (mq.get("entities") or []) if str(e).strip())
+        ents = ",".join(dict.fromkeys([str(e) for e in (mq.get("entities") or []) if str(e).strip()] +
+                                      [layer.get("subtitle", "") for layer in tiles_on if layer.get("subtitle")]))
         with open(os.open(mnet, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             f.write("// The Home Assistant broker, set in PopkaStudio (secrets/mqtt.json) — written for this build only.\n"
                     "#pragma once\n"
@@ -1851,6 +1861,11 @@ def write_sketch(project, folder, meta=None):
                                         for v in (layer.get("text"), layer.get("subtitle"), icon or None))
                 if kind == "devcard" or (kind == "card" and n["p2"]):  # (and what it shows: p2; a rectangle's live card)
                     text += f", 0x000000, nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
+            elif kind == "tile":  # (a tile: its name, the entity it follows, its icon; the second font — the state line)
+                icon = chr(ICONS[layer["icon"]]) if layer.get("icon") in ICONS else ""
+                f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
+                text = (f", {c_string(layer.get('text') or '')}, {c_string(layer.get('subtitle') or '')}, "
+                        f"{c_string(icon) if icon else 'nullptr'}, 0x{n['c3']:06X}, {f2}, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")

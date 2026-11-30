@@ -75,6 +75,9 @@ export const KINDS = {
   // As Steps ring, the battery's charge (the power chip's percent; widgets.h FL_BATRING)
   batring: { group: 'widget', name: 'Battery ring', sub: 'The battery\'s charge along the edge', scale: 1, radius: 224, color: '#6DD58C', color2: '#2A2B2E' },
   weekarc: { group: 'widget', name: 'Week', sub: 'The days along the edge, today in a circle', angle: 0, radius: 190, size: 18, weight: 650, width: 100, spacing: 0, color: '#9E9E9E', color2: '#5E5F64', color3: '#FF8A80' },
+  tile: { group: 'widget', name: 'Tile', sub: 'A device of the house as a card: a switch, a fan, a light, a cover',
+    text: 'AC Fan', subtitle: 'fan.ac_fan', icon: 'fan', size: 20, weight: 700, width: 100, spacing: 0, size2: 16, scale: 1,
+    color: '#4F6B4A', color2: '#2B3A28', color3: '#FCFDFB' },
   infoline: { group: 'widget', name: 'Info line', sub: 'The weather and the steps in a line', format: 'words', size: 18, weight: 620, width: 100, spacing: 0, color: '#9E9E9E', color3: '#FF8A80' },
   forecast: { group: 'widget', name: 'Forecast', sub: 'The next five hours along the edge', angle: 0, scale: 0.5, radius: 168, size: 15, weight: 700, width: 100, spacing: 0, color: '#FFF8EE', color2: '#5E5F64' },
   dateframe: { group: 'widget', name: 'Date frame', sub: 'The weekday and the date with lines round the clock', gap: 160, size: 15, weight: 650, width: 100, spacing: 4, color: '#9E9E9E', color2: '#3A3B40' },
@@ -152,7 +155,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, tile: 64 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -249,6 +252,7 @@ export const LISTED = new Set(['title', 'card', 'devcard']);
 export const TAPS = new Set(['card', 'edge', 'devcard']);
 // The cards' icons: Font Awesome (studio.py: ICONS — the same list); the first five — HaloWatch's cards'
 export const ICONS = {
+  fan: 0xF863, cover: 0xF2D0, plug: 0xF1E6, power: 0xF011,
   chevron: 0xF054, bell: 0xF0F3, music: 0xF001, sun: 0xF185, gear: 0xF013, heart: 0xF004, moon: 0xF186, gauge: 0xF624,
   clock: 0xF017, calendar: 0xF073, envelope: 0xF0E0, phone: 0xF095, wifi: 0xF1EB, location: 0xF3C5, user: 0xF007,
   house: 0xF015, search: 0xF002, play: 0xF04B, radio: 0xF8D7, chart: 0xF201, pulse: 0xF21E, battery: 0xF240, bolt: 0xF0E7,
