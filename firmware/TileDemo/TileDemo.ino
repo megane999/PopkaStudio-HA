@@ -50,7 +50,6 @@ static Tile tiles[4] = {
     {"Blinds", "cover.blinds", "\uF2D0", C_ACCENT, true, 60},
 };
 static HaloSpringK k_toggle, k_level;
-static const void *owner;  // the tile the finger belongs to
 static int drag_tile = -1, drag_ruler = -1;
 
 // ---------- The geometry of one card ----------
@@ -84,21 +83,21 @@ static void set_level(int i, float v) {
 static void update(float dt) {
   halo_finger_update();
   const HaloFinger &f = halo_finger;
-  if (f.pressed && (drag_tile = tile_at(f.x, f.y)) >= 0) owner = &tiles[drag_tile];
-  if (f.drag_start && f.owner == owner && drag_tile >= 0) {
+  if (f.pressed) drag_tile = tile_at(f.x, f.y);
+  if (f.drag_start && drag_tile >= 0) {
     float x0, y0, x1, y1;
     card_rect(drag_tile, x0, y0, x1, y1);
-    if (f.y0 > y1 - 46) drag_ruler = drag_tile;  // a drag that began on the card's ruler
+    if (f.y0 > y1 - 46) drag_ruler = drag_tile, halo_finger_claim(&tiles[drag_tile]);  // began on the ruler
   }
-  if (drag_ruler >= 0 && f.dragging) {
+  if (drag_ruler >= 0 && f.dragging && fabsf(f.x - f.x0) > 6) {  // a real sideways drag, not a press on the strip
     float x0, y0, x1, y1;
     card_rect(drag_ruler, x0, y0, x1, y1);
     set_level(drag_ruler, (f.x - (x0 + 20)) * 100 / (x1 - x0 - 40));
   }
   if (f.released) {
     if (drag_ruler >= 0) drag_ruler = -1;
-    else if (f.tap && drag_tile >= 0 && f.owner == owner) toggle(drag_tile);
-    drag_tile = -1, owner = nullptr;
+    else if (f.tap && drag_tile >= 0) toggle(drag_tile);
+    drag_tile = -1;
   }
   for (int i = 0; i < 4; i++) {
     Tile &t = tiles[i];
