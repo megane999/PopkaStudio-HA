@@ -177,6 +177,7 @@ void halo_damage_f(float x0, float y0, float x1, float y1);  // дробные �
 // Цвет страницы: чем заливается полоса перед тем, как её нарисуют (по умолчанию чёрный; PopkaStudio даёт его проекту —
 // layers.h, PAGE_COLOR). Звать до halo_begin
 extern uint16_t halo_page_px;
+extern uint32_t halo_page_rgb;  // the same page colour as given (0 — black): what "on black" really lies on
 void halo_page(uint32_t rgb);
 void halo_damage_all();
 // Тяжёлое движение начинается в этом кадре (из update, в первом кадре движения, пока прошлый кадр стоял): кадр сразу

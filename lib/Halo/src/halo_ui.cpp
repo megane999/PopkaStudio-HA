@@ -491,7 +491,9 @@ const HaloItem halo_black{};
 static int32_t under(const HaloItem &it) {
   const HaloItem *o = it.on;
   if (!o || (it.kind != HI_TEXT && it.kind != HI_MASK)) return -1;
-  if (o == &halo_black) return 0;
+  // "На чёрном" — на самом деле на странице (Halo.h: halo_page): у светлой страницы края букв смешиваются с ней, иначе
+  // чёрный текст теряет все 15 полутонов маски (белая страница, чёрные часы — края 1-битные)
+  if (o == &halo_black) return halo_page_rgb;
   if (!o->shown || !o->on_black) return -1;
   return halo_dim(o->color, (int)(o->alpha * 256 + 0.5f)) & 0xFFFFFF;
 }

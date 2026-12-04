@@ -658,8 +658,10 @@ struct RowPaints {
 #define HALO_FULL_RUNS 4
 
 uint16_t halo_page_px;  // the page's colour for the clear (Halo.h): black until a project says otherwise
+uint32_t halo_page_rgb;  // the same, as it was asked for: "on black" is really "on the page" (halo_ui.cpp: under)
 
 void halo_page(uint32_t rgb) {
+  halo_page_rgb = rgb;
   halo_page_px = HALO_PX((uint16_t)(((rgb >> 19 & 31) << 11) | ((rgb >> 10 & 63) << 5) | (rgb >> 3 & 31)));
 }
 
