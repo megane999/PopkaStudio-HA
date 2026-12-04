@@ -6,7 +6,7 @@
 // writing 0 to 0x814E takes the report. The axes are the panel's own.
 //
 // The board has no power chip and no battery: it runs from USB. halo_battery says so, halo_pwr_event has nothing to tell
-// (there is no PWR button — only BOOT, which Halo's frame code reads itself).
+// (there is no PWR button, and BOOT can't be read either: GPIO0 is the panel's R4 — halo_guition.h).
 #include <sdkconfig.h>
 #if defined(HALO_BOARD_GUITION4848)  // this board's port: other boards build their own
 #include "halo_guition.h"
@@ -38,6 +38,15 @@ HaloBattery halo_battery() {
 
 uint8_t halo_pwr_event() {
   return 0;  // no PWR button on this board
+}
+
+// A palm over the screen: this touch chip can't tell (Halo.h: halo_touch_palm)
+void halo_palm_listen(bool) {}
+bool halo_touch_palm() {
+  return false;
+}
+bool halo_palm_near() {
+  return false;
 }
 
 // ---------- Touch ----------

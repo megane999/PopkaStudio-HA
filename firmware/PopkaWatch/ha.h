@@ -1,6 +1,6 @@
 // ha.h — Home Assistant over MQTT: the panel's window into the house.
 //
-// The board joins the Wi-Fi picked in the editor and keeps it (hclk_hold), opens one MQTT connection to the broker and
+// The board joins the Wi-Fi picked in the editor and keeps it (hclk_holds: HCLK_HOLD_HA), opens one MQTT connection to the broker and
 // follows the entities it was told to follow. States come as Home Assistant's MQTT statestream publishes them —
 // <prefix>/<domain>/<object>/state ("on", "off") and …/attributes (the JSON: percentage, friendly_name…); commands go
 // to popka/<domain>/<object>/set ("ON", "OFF"), which a small automation on the HA side turns into the entity's service
@@ -160,7 +160,7 @@ void ha_follow(const char *id) {
 static void ha_net_task(void *) {
   for (;;) {
     if (WiFi.status() != WL_CONNECTED) {
-      if (!ha_wifi_held) ha_wifi_held = true, hclk_hold = true, halo_stay_awake(true);
+      if (!ha_wifi_held) ha_wifi_held = true, hclk_holds |= HCLK_HOLD_HA, halo_stay_awake(true);
       WiFi.mode(WIFI_STA);
       WiFi.begin(hclk_ssid, hclk_pass);
       for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) vTaskDelay(pdMS_TO_TICKS(250));  // 15 s

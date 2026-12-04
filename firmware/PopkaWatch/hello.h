@@ -14,10 +14,16 @@
 #define POPKA_BOARD "wt32sc01p"
 #elif defined(HALO_BOARD_LCD4B)
 #define POPKA_BOARD "lcd4b"
+#elif defined(HALO_BOARD_GUITION4848)
+#define POPKA_BOARD "guition4848"
 #elif defined(HALO_BOARD_AMOLED175G)
 #define POPKA_BOARD "amoled175g"
 #elif defined(HALO_BOARD_AMOLED206)
 #define POPKA_BOARD "amoled206"
+#elif defined(HALO_BOARD_C6LCD147)
+#define POPKA_BOARD "c6lcd147"
+#elif defined(HALO_BOARD_AMOLED18)
+#define POPKA_BOARD "amoled18"
 #elif CONFIG_IDF_TARGET_ESP32P4
 #define POPKA_BOARD "p4lcd7"
 #else
@@ -37,9 +43,21 @@
 #define POPKA_LOADED "-"
 #endif
 
+// The answer itself — also over Wi-Fi (ota.h: the studio asks who is on the network)
+static void hello_line(char *out, size_t n) {
+  const int k = snprintf(out, n, "POPKA 1 board=%s fw=%s project=%s rev=%d loaded=%s live=1", POPKA_BOARD, POPKA_VERSION,
+                         POPKA_PROJECT, (int)POPKA_REV, POPKA_LOADED);
+#if HAS_SHADE && (defined(HALO_WATCH) || defined(HALO_WATCH_WIDE) || defined(HALO_ROUND))
+  if (qs_edited && k > 0 && k < (int)n) snprintf(out + k, n - k, " qsedit=1");  // (its panel edited on it: shade_watch.h)
+#else
+  (void)k;
+#endif
+}
+
 static void hello_build() {
   halo_command("hello", [](const char *) {
-    Serial.printf("POPKA 1 board=%s fw=%s project=%s rev=%d loaded=%s live=1\n", POPKA_BOARD, POPKA_VERSION,
-                  POPKA_PROJECT, (int)POPKA_REV, POPKA_LOADED);
+    char line[160];
+    hello_line(line, sizeof line);
+    Serial.println(line);
   });
 }

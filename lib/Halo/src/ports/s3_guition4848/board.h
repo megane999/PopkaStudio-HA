@@ -12,3 +12,4 @@
 #define HALO_TLS __thread
 #define HALO_COMPACT 1  // a small rectangle: screens are laid out from HALO_W and HALO_H, not for the 7″ board
 #define HALO_SQUARE 1   // and a square: its own layouts (the 4″ board's — web/mockups/square-screens.html)
+#define HALO_NO_SPEAKER 1  // no sound chip (halo_audio_begin says no): an app's alert is the screen's only (pomodoro_rect.h)

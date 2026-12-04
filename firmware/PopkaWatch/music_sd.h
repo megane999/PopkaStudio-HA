@@ -21,8 +21,14 @@
 #undef DP
 #undef W
 #undef H
+#ifdef HALO_SD_MMC  // (the 1.8: SD_MMC, one data line — the card's CS is on its I/O expander)
+#include <SD_MMC.h>
+#define MS_FS SD_MMC
+#else
 #include <SPI.h>
 #include <SD.h>
+#define MS_FS SD
+#endif
 #include <freertos/idf_additions.h>
 #include "mp3dec.h"
 #pragma pop_macro("H")
@@ -36,7 +42,7 @@
 #define MS_ROOM 3400         // room the ring keeps for one piece: 1152 WAV frames at 8 kHz make 3176 samples
 #define MS_SPI_HZ 20000000
 
-enum { MS_NONE, MS_MP3, MS_WAV };
+enum { MSF_NONE, MSF_MP3, MSF_WAV };  // (MSF_: morph.h has its own MS_NONE)
 struct MsFile {
   char path[MS_PATH];
   uint8_t kind, ch;
@@ -46,7 +52,9 @@ struct MsFile {
 static MsFile *ms_files;  // MS_MAX (PSRAM)
 static bool mu_sd;        // the player's tracks are the card's
 static int mu_flash_n;    // the flash's tracks (the music command: studio.py writes them when there are none)
+#ifndef HALO_SD_MMC
 static SPIClass *ms_spi;
+#endif
 static bool ms_card;
 static uint64_t ms_card_mb;
 
@@ -191,7 +199,7 @@ static bool ms_mp3_probe(File &f, MsFile &m, MuTrack &t, uint8_t *buf, int cap) 
     const uint8_t *v = buf + i + 36;
     if (!frames && v + 18 <= buf + n && !memcmp(v, "VBRI", 4)) frames = ms_be32(v + 14);
     const double secs = frames ? (double)frames * spf / rate : (double)(size - at - i) * 8 / (kbps * 1000.0);
-    m.kind = MS_MP3, m.at = at + i, m.end = size, m.rate = rate;
+    m.kind = MSF_MP3, m.at = at + i, m.end = size, m.rate = rate;
     t.samples = (uint32_t)(secs * mu_rate);
     return true;
   }
@@ -210,7 +218,7 @@ static bool ms_wav_probe(File &f, MsFile &m, MuTrack &t) {
       fmt = h[8] | h[9] << 8, ch = h[10] | h[11] << 8, rate = ms_le32(h + 12), bits = h[22] | h[23] << 8;
     } else if (!memcmp(h, "data", 4)) {
       if ((fmt != 1 && fmt != 0xFFFE) || bits != 16 || ch < 1 || ch > 2 || rate < 8000) return false;
-      m.kind = MS_WAV, m.ch = ch, m.rate = rate, m.at = pos, m.end = min((uint32_t)f.size(), pos + len);
+      m.kind = MSF_WAV, m.ch = ch, m.rate = rate, m.at = pos, m.end = min((uint32_t)f.size(), pos + len);
       t.samples = (uint32_t)((uint64_t)(m.end - m.at) / (2 * ch) * mu_rate / rate);
       return true;
     }
@@ -221,12 +229,17 @@ static bool ms_wav_probe(File &f, MsFile &m, MuTrack &t) {
 
 // The card: mounted, its tracks listed into mu_tracks (by name) — true: it has some
 static bool ms_scan() {
+#ifdef HALO_SD_MMC
+  SD_MMC.setPins(HALO_SD_CLK, HALO_SD_CMD, HALO_SD_D0);
+  if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, 2)) return LOG("sd: no card\n"), false;
+#else
   ms_spi = new SPIClass(HSPI);  // SPI3: SPI2 is the display's
   ms_spi->begin(HALO_SD_SCK, HALO_SD_MISO, HALO_SD_MOSI, HALO_SD_CS);
   if (!SD.begin(HALO_SD_CS, *ms_spi, MS_SPI_HZ, "/sd", 2)) return LOG("sd: no card\n"), false;
-  ms_card = true, ms_card_mb = SD.cardSize() >> 20;
-  const char *dir = SD.exists("/music") ? "/music" : "/";
-  File d = SD.open(dir);
+#endif
+  ms_card = true, ms_card_mb = MS_FS.cardSize() >> 20;
+  const char *dir = MS_FS.exists("/music") ? "/music" : "/";
+  File d = MS_FS.open(dir);
   if (!d || !d.isDirectory()) return LOG("sd: %s is not a folder\n", dir), false;
   ms_files = (MsFile *)heap_caps_calloc(MS_MAX, sizeof(MsFile), MALLOC_CAP_SPIRAM);
   uint8_t *buf = (uint8_t *)heap_caps_malloc(16384, MALLOC_CAP_SPIRAM);
@@ -245,7 +258,7 @@ static bool ms_scan() {
   qsort(names, n, MS_PATH, [](const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); });
   int k = 0;
   for (int i = 0; i < n; i++) {
-    File f = SD.open(names[i]);
+    File f = MS_FS.open(names[i]);
     if (!f) continue;
     MsFile &m = ms_files[k];
     MuTrack t = {};  // (into mu_tracks only if it plays: until then the flash's tracks stay)
@@ -311,7 +324,7 @@ static void ms_dec_loop(void *) {
       if (f) f.close();
       const int t = ms_want;
       m = t >= 0 && t < mu_n ? &ms_files[t] : nullptr;
-      if (m && (f = SD.open(m->path)) && f.seek(m->at)) left_in_file = m->end - m->at;
+      if (m && (f = MS_FS.open(m->path)) && f.seek(m->at)) left_in_file = m->end - m->at;
       else m = nullptr, LOG("sd: can't open track %d\n", t);
       in = inb, left = 0, ms_rpos = 0, ms_prev = 0, ms_src[0] = 0, ms_eof = !m;
       ms_drop = true;
@@ -323,7 +336,7 @@ static void ms_dec_loop(void *) {
       vTaskDelay(pdMS_TO_TICKS(m && !ms_eof ? 8 : 20));
       continue;
     }
-    if (m->kind == MS_WAV) {
+    if (m->kind == MSF_WAV) {
       const int fr = min((uint32_t)1152, left_in_file / (2 * m->ch));
       const int got = fr > 0 ? f.read((uint8_t *)pcm, fr * 2 * m->ch) : 0;
       if (got < 2 * m->ch) {
@@ -399,7 +412,7 @@ static void ms_status() {
       (unsigned)ms_card_mb, mu_sd ? mu_n : 0, mu_sd ? "" : " (the player plays the flash's)", (unsigned)ms_st_frames,
       ms_st_frames ? ms_st_us / 1000.0f / ms_st_frames : 0, (unsigned)ms_st_errs);
   for (int i = 0; mu_sd && i < mu_n; i++)
-    LOG("  %2d  %s  %s — %s, %u s\n", i + 1, ms_files[i].kind == MS_MP3 ? "mp3" : "wav", mu_tracks[i].title,
+    LOG("  %2d  %s  %s — %s, %u s\n", i + 1, ms_files[i].kind == MSF_MP3 ? "mp3" : "wav", mu_tracks[i].title,
         mu_tracks[i].artist, (unsigned)(mu_tracks[i].samples / mu_rate));
 }
 

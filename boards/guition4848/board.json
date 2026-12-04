@@ -47,20 +47,14 @@
     "display",
     "about",
     "device",
-    "battery",
-    "charge",
-    "batring",
-    "music",
-    "recorder",
     "pomodoro",
     "agent",
-    "radio",
+    "morph",
     "snkdots",
     "snkspace",
     "snkiso",
     "shade",
     "weekarc",
-    "tile",
     "infoline",
     "forecast",
     "dateframe",
@@ -75,7 +69,8 @@
     "wxwear",
     "wxbuddy",
     "wxpixel",
-    "wxweek"
+    "wxweek",
+    "tile"
   ],
   "screens": [
     "face",
@@ -95,7 +90,8 @@
   "without": [
     "raise",
     "shift",
-    "video"
+    "video",
+    "pwr"
   ],
   "looks": {
     "date": {
@@ -323,12 +319,15 @@
     "shortdate",
     "daymonth",
     "weather",
-    "battery",
     "city"
   ],
   "art": "img/board-guition4848.webp",
   "art_size": [
     480,
     480
-  ]
+  ],
+  "community": {
+    "by": "megane999",
+    "url": "https://github.com/megane999"
+  }
 }
