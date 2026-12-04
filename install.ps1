@@ -137,7 +137,7 @@ elseif ($cores -notmatch '(?m)^esp32:esp32 +3\.3\.11 ') {
 # ---------- 4. The fonts (Google Sans Flex, Font Awesome Free: from their own repositories) ----------
 Mark fonts
 Say 'Fonts'
-Run $Py -X utf8 -c "import sys; sys.path.insert(0, 'tools'); import halo_assets as h; [h.font_path(n) for n in ('GoogleSansFlex.ttf', 'fa-solid-900.ttf')]"
+Run $Py -X utf8 -c "import sys; sys.path.insert(0, 'tools'); import halo_assets as h; [h.font_path(n) for n in ('GoogleSansFlex.ttf', 'fa-solid-900.ttf', 'fa-brands-400.ttf')]"
 
 # ---------- 5. The command popkastudio and a Start menu shortcut ----------
 $Run = Join-Path $Dir 'bin\popkastudio.cmd'

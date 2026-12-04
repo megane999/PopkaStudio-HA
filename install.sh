@@ -82,7 +82,7 @@ say "Fonts"
 import sys
 sys.path.insert(0, "tools")
 import halo_assets as h
-for name in ("GoogleSansFlex.ttf", "fa-solid-900.ttf"):
+for name in ("GoogleSansFlex.ttf", "fa-solid-900.ttf", "fa-brands-400.ttf"):
     h.font_path(name)
 EOF
 
