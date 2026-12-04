@@ -89,7 +89,7 @@
   ],
   "without": [
     "raise",
-    "shift",
+    "burnin",
     "video",
     "pwr"
   ],

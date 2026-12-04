@@ -113,6 +113,7 @@ enum : uint8_t {
   FL_VPART,     // a part of Vacuum's screen (the robot, the status, the slider, a word, a room…): where it stands, its size,
                 // its colors and font — the screen's Vacuum draws it (vacuum.h VP_*); itself it draws nothing
   FL_PHONE,     // Phone: pairing with the phone app, a screen of its own (settings.h, phone.h; only with System → App)
+  FL_PRESENCE,  // who is home: two people, Bedroom / Kitchen / Living room / Away, a look of three (presence.h; the square)
   FL_TILE       // a device of the house as a card: Fluvy's tile (tile.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
@@ -137,6 +138,13 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #define HAS_AGENT 1
 #else
 #define HAS_AGENT 0
+#endif
+// Who is home (presence.h): in a firmware whose project has it (FN_PRESENCE, config.h), always in the square's page
+// (its fonts are the square's: SQUARE_APP_FONTS)
+#if defined(HALO_SQUARE) && (defined(__EMSCRIPTEN__) || (defined(FN_PRESENCE) && FN_PRESENCE))
+#define HAS_PRESENCE 1
+#else
+#define HAS_PRESENCE 0
 #endif
 // Dot morph (morph.h): in a firmware whose project has it (FN_MORPH, config.h), always in the editor's page
 #if defined(__EMSCRIPTEN__) || (defined(FN_MORPH) && FN_MORPH)
@@ -244,6 +252,9 @@ struct FaceRun {
 #endif
 #if HAS_AGENT
   struct AgRun *ag;        // the agent: its mood, the face's heat or the orb's dots, its masks (agent.h; in PSRAM)
+#endif
+#if HAS_PRESENCE
+  struct PrRun *pr;        // who is home: its items, the rooms' words (presence.h; in PSRAM)
 #endif
 #if HAS_MORPH
   struct MoRun *mo;        // Dot morph: its dots, its two pictures, its masks (morph.h; in PSRAM)
@@ -471,6 +482,9 @@ static inline void rd_part_free(FaceRun &) {}
 static bool face_over_others(const FaceScreen &S, int i);  // (below: does a layer sit over others)
 #include "agent.h"       // the agent's moods
 #endif
+#if HAS_PRESENCE
+#include "presence.h"    // who is home
+#endif
 #if HAS_MORPH
 #include "morph.h"       // Dot morph
 #endif
@@ -593,6 +607,9 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #if HAS_AGENT
   ag_layer_free(R);
 #endif
+#if HAS_PRESENCE
+  pr_layer_free(R);
+#endif
 #if HAS_MORPH
   mo_layer_free(R);
 #endif
@@ -632,6 +649,9 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
 #if HAS_AGENT
   if (L.kind == FL_AGENT) return ag_layer_build(S, i);
+#endif
+#if HAS_PRESENCE
+  if (L.kind == FL_PRESENCE) return pr_layer_build(S, i);
 #endif
 #if HAS_MORPH
   if (L.kind == FL_MORPH) return mo_layer_build(S, i);
@@ -693,6 +713,9 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #if HAS_AGENT
   if (L.kind == FL_AGENT && (was.p2 != L.p2 || was.p3 != L.p3)) return true;  // (another look or mood: from its start)
 #endif
+#if HAS_PRESENCE
+  if (L.kind == FL_PRESENCE && was.p2 != L.p2) return true;  // (another look)
+#endif
 #if HAS_MORPH
   // (Dot morph takes its numbers as they come — a picture, a size, a palette: its dots fly, nothing built again; only
   // its fonts)
@@ -732,6 +755,9 @@ static void face_build() {
   gal_build();
 #if HAS_STARS
   stars_commands();
+#endif
+#if HAS_PRESENCE
+  halo_command("who", pr_command);  // who <1|2> <bed|kitchen|living|away> · who demo on|off · who stat (presence.h)
 #endif
 #if HAS_AGENT
   halo_command("agent", ag_command);  // agent next | all | <0..11> | <name> — every agent's mood (agent.h)
@@ -923,6 +949,12 @@ static void screen_layout(int s, const HaloView &v) {
       continue;
     }
 #endif
+#if HAS_PRESENCE
+    if (L.kind == FL_PRESENCE) {
+      pr_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
 #if HAS_MORPH
     if (L.kind == FL_MORPH) {
       mo_layout(S, i, L.hidden ? 0 : 1, v);
@@ -1111,6 +1143,10 @@ static void screen_draw(int s) {
 #if HAS_AGENT
     } else if (L.kind == FL_AGENT) {
       ag_draw(S, i);
+#endif
+#if HAS_PRESENCE
+    } else if (L.kind == FL_PRESENCE) {
+      pr_draw(S, i);
 #endif
 #if HAS_MORPH
     } else if (L.kind == FL_MORPH) {
