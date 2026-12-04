@@ -59,6 +59,13 @@ static uint32_t tl_fill(uint32_t card, uint32_t accent) {
   return tl_hsl(h, fminf(1, s + 0.09f), luma > 0.5f ? 0.885f : 0.22f);
 }
 
+// A colour exactly on the panel's 565 grid. Halo fills a colour that is not (a custom hex almost never is) with a 4×4
+// Bayer pattern — right for photographs, but on a big flat card or a 3 px tick it reads as a dotted texture. The card and
+// its ruler want the solid one: 5/6/5 bits, spread back to 8 (×8, ×4, ×8 — paint() then finds the same level, no dither)
+static inline uint32_t tl_565(uint32_t rgb) {
+  return (uint32_t)(((rgb >> 19 & 31) * 8) << 16 | ((rgb >> 10 & 63) * 4) << 8 | ((rgb >> 3 & 31) * 8));
+}
+
 // ---------- Home Assistant, when a broker was given ----------
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
 #define TILE_HA 1
@@ -190,11 +197,13 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
   tl_box(k, vx, vy, x0, y0, x1, y1);
   const float h = (x1 - x0);
   const uint32_t card = L.color3, ink = L.color2, accent = L.color;
-  const uint32_t fill = tl_fill(card, accent);  // the accent's pale surface (Fluvy's accentFill: on — the card, off — the circle)
+  // (the fills on the 565 grid: solid, not woven — the text keeps its exact colour, its mask is antialiased anyway)
+  const uint32_t qcard = tl_565(card), qaccent = tl_565(accent), qink = tl_565(ink);
+  const uint32_t fill = tl_565(tl_fill(qcard, qaccent));  // the accent's pale surface (Fluvy's accentFill: on — the card, off — the circle)
   const float on = halo_clamp01(r.p_on.x);
-  const uint32_t bg = tl_mix(card, fill, on);
-  const uint32_t circle = tl_mix(fill, card, on);
-  const uint32_t soft = tl_mix(bg, ink, 0.30f), edge = tl_mix(bg, 0x000000, 0.06f);
+  const uint32_t bg = tl_565(tl_mix(qcard, fill, on));
+  const uint32_t circle = tl_565(tl_mix(fill, qcard, on));
+  const uint32_t soft = tl_565(tl_mix(bg, qink, 0.30f)), edge = tl_565(tl_mix(bg, 0x000000, 0.06f));
   const float sc = h / TILE_K;  // the demo's numbers are for a 220 px card
 
   halo_rrect(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 21 * sc, edge, alpha);
@@ -210,7 +219,7 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
 
   // The switch, level with the icon
   const float sw = 62 * sc, sh = 34 * sc, sx = x1 - 19 * sc - sw, sy = y0 + 31 * sc;
-  halo_rrect(sx, sy, sx + sw, sy + sh, sh / 2, tl_mix(soft, accent, on), alpha);
+  halo_rrect(sx, sy, sx + sw, sy + sh, sh / 2, tl_565(tl_mix(soft, qaccent, on)), alpha);
   halo_circle(sx + sh / 2 + r.p_on.x * (sw - sh), sy + sh / 2, sh / 2 - 4 * sc, 0xFFFFFF, alpha);
 
   // The name and the state
@@ -219,7 +228,7 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
   const int pct = (int)(r.p_pct.x + 0.5f);
   if (r.p_on.x > 0.5f) snprintf(line, sizeof(line), "On \u00B7 %d %%", pct);
   else snprintf(line, sizeof(line), "Off");
-  if (L.font2) halo_text(*L.font2, line, x0 + 20 * sc, y0 + 124 * sc, on > 0.5f ? accent : tl_mix(ink, bg, 0.2f), alpha, 0, r.v.s);
+  if (L.font2) halo_text(*L.font2, line, x0 + 20 * sc, y0 + 124 * sc, on > 0.5f ? accent : tl_565(tl_mix(qink, bg, 0.2f)), alpha, 0, r.v.s);
 
   // The ruler: thirteen ticks (every third one tall), the ones behind the level lit, the hand on it
   const float r0 = x0 + 19 * sc, r1 = x1 - 19 * sc, ry = y1 - 41 * sc, span = r1 - r0, step = span / 12;
@@ -227,13 +236,13 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
   for (int t = 0; t < 13; t++) {
     const float tx = r0 + t * step, hh = (t % 3 ? 8.0f : 14.5f) * sc;
     const bool lit = on > 0.5f && tx <= at + 0.5f;
-    halo_rrect(tx - 1.3f * sc, ry - hh, tx + 1.3f * sc, ry + hh, 1.3f * sc, lit ? accent : soft, alpha);
+    halo_rrect(tx - 1.3f * sc, ry - hh, tx + 1.3f * sc, ry + hh, 1.3f * sc, lit ? qaccent : soft, alpha);
   }
   const float ka = alpha * on;  // off, it rests without a hand (as Fluvy's plain switch)
   if (ka > 0.01f) {
     halo_circle(at, ry, 23.5f * sc, 0xFFFFFF, ka);
-    halo_circle(at, ry, 20.5f * sc, accent, ka);
+    halo_circle(at, ry, 20.5f * sc, qaccent, ka);
     halo_circle(at, ry, 17.9f * sc, 0xFFFFFF, ka);
-    halo_circle(at, ry, 4.0f * sc, accent, ka);
+    halo_circle(at, ry, 4.0f * sc, qaccent, ka);
   }
 }
