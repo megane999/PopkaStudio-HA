@@ -2434,7 +2434,8 @@ def write_sketch(project, folder, meta=None):
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
     # (the Radio brings Wi-Fi along — and Bluetooth goes: both don't fit; so does Home Assistant's broker, ha.h)
     tiles_on = [layer for layer in all_layers if layer["type"] == "tile" and not layer.get("hidden")]
-    wifi = fn["wifi"]["on"] or radio or bool(mqtt_read()) or bool(tiles_on)
+    mq = mqtt_read()  # (tiles alone live on demo numbers; Wi-Fi is needed only when there is a broker to reach)
+    wifi = fn["wifi"]["on"] or radio or bool(mq)
     wxble, station = wx_roles(project, fn, radio)
     if wxble:  # (the watch's weather and time over Bluetooth from the station: no Wi-Fi at all)
         wifi = False
@@ -2501,7 +2502,7 @@ def write_sketch(project, folder, meta=None):
            "// The Functions that decide what is built at all (included first): Wi-Fi (HaloClock: the time from the internet,",
            "// the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.",
            "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
-           f"#define FN_BT {1 if fn['bt']['on'] and not radio and not (wxble or station) else 0}",
+           f"#define FN_BT {1 if fn['bt']['on'] and not radio and not mq and not (wxble or station) else 0}",
            "// The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every",
            "// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;",
            "// the station keeps its watch's weather and shows it (station.h)",
@@ -2543,7 +2544,7 @@ def write_sketch(project, folder, meta=None):
     elif os.path.exists(net):
         os.remove(net)
     # The Home Assistant broker: only into the build copy, like Wi-Fi's password (ha.h reads it)
-    mq, mnet = mqtt_read(), os.path.join(folder, "mqtt_net.h")
+    mnet = os.path.join(folder, "mqtt_net.h")
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE) and mq:
         ents = ",".join(dict.fromkeys([str(e) for e in (mq.get("entities") or []) if str(e).strip()] +
                                       [layer.get("subtitle", "") for layer in tiles_on if layer.get("subtitle")]))
