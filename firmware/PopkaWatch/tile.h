@@ -17,6 +17,7 @@ struct TileRun {
   bool on;         // the demo's own state, or the broker's last word
   float want;      // the level it goes back to when switched on
   HaloSpring p_on, p_pct;
+  HaloView v;      // this frame's view: the card goes with its screen (to the gallery, under About)
   float x0, y0, x1, y1;  // its card on the screen, as it was last drawn (to ask for it again while it moves)
 };
 static TileRun tl_run[TILE_MAX];
@@ -38,7 +39,7 @@ static inline uint32_t tl_mix(uint32_t a, uint32_t b, float t) {  // a toward b
 #endif
 
 static void tl_init(TileRun &r) {
-  r.ready = true, r.on = true, r.want = 70;
+  r.ready = true, r.on = true, r.want = 70, r.v = HaloView{};
   halo_spring_set(r.p_on, 1);
   halo_spring_set(r.p_pct, 70);
 }
@@ -55,9 +56,13 @@ static void tl_set(const FaceLayer &L, int i, bool on, float want) {
 }
 
 // ---------- The finger: a tap switches, a drag on the ruler sets the level ----------
-static void tl_rect(const FaceLayer &L, float x, float y, float &x0, float &y0, float &x1, float &y1) {
-  const float h = TILE_K * L.k / 2;
+// Its card for a scale k (L.k, plus the view's) round (x, y)
+static void tl_box(float k, float x, float y, float &x0, float &y0, float &x1, float &y1) {
+  const float h = TILE_K * k / 2;
   x0 = x - h, y0 = y - h, x1 = x + h, y1 = y + h;
+}
+static void tl_rect(const FaceLayer &L, float x, float y, float &x0, float &y0, float &x1, float &y1) {
+  tl_box(L.k, x, y, x0, y0, x1, y1);
 }
 
 static bool tile_touch(const FaceScreen &S) {
@@ -116,6 +121,30 @@ static void tile_tick(float dt) {
   }
 }
 
+// ---------- Placed with the screen: the card follows its view (the gallery, About), and the editor's frame is its card ----------
+static void tile_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
+  const FaceLayer &L = S.layers[i];
+  FaceRun &R = S.run[i];
+  TileRun &r = tl_run[i];
+  if (!r.ready) tl_init(r);
+  const float x = face_base_x(L) + L.dx, y = face_base_y(L) + L.dy;
+  R.ax = x, R.ay = y;
+  float x0, y0, x1, y1;
+  tl_box(L.k, x, y, x0, y0, x1, y1);
+  const float nx0 = halo_view_x(v, x0), ny0 = halo_view_y(v, y0);
+  const float nx1 = halo_view_x(v, x1), ny1 = halo_view_y(v, y1);
+  const float va = v.a * a;
+  if (r.x1 > r.x0) {  // it moved or faded: what it covered and what it covers now are both drawn again
+    if (fabsf(nx0 - r.x0) > 0.4f || fabsf(ny0 - r.y0) > 0.4f || fabsf(nx1 - r.x1) > 0.4f ||
+        fabsf(ny1 - r.y1) > 0.4f || fabsf(va - r.v.a) > 0.002f)
+      halo_damage_f(fminf(nx0, r.x0) - 2, fminf(ny0, r.y0) - 2, fmaxf(nx1, r.x1) + 2, fmaxf(ny1, r.y1) + 2);
+  }
+  r.v = v, r.v.a = va;
+  r.x0 = nx0, r.y0 = ny0, r.x1 = nx1, r.y1 = ny1;
+  if (a <= 0) R.box[2] = R.box[0] - 1;
+  else R.box[0] = nx0, R.box[1] = ny0, R.box[2] = nx1, R.box[3] = ny1;
+}
+
 // ---------- Drawing: one card, at its place, with its layer's colours and fonts ----------
 static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) {
   TileRun &r = tl_run[i];
@@ -128,46 +157,57 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
     if (pc >= 0 && st > 0) r.want = pc;
   }
 #endif
+  const float vx = halo_view_x(r.v, x), vy = halo_view_y(r.v, y);
+  const float k = L.k * r.v.s;
+  alpha *= r.v.a;
   float x0, y0, x1, y1;
-  tl_rect(L, x, y, x0, y0, x1, y1);
-  r.x0 = x0, r.y0 = y0, r.x1 = x1, r.y1 = y1;
-  const float k = L.k, h = (x1 - x0);
-  const uint32_t bg = L.color3, ink = L.color2, accent = L.color;
-  const uint32_t soft = tl_mix(bg, accent, 0.14f), edge = tl_mix(bg, 0x000000, 0.06f);
+  tl_box(k, vx, vy, x0, y0, x1, y1);
+  const float h = (x1 - x0);
+  const uint32_t card = L.color3, ink = L.color2, accent = L.color;
+  const uint32_t fill = tl_mix(card, accent, 0.18f);  // the accent's pale surface (Fluvy's accentFill: on — the card, off — the circle)
+  const float on = halo_clamp01(r.p_on.x);
+  const uint32_t bg = tl_mix(card, fill, on);
+  const uint32_t circle = tl_mix(fill, card, on);
+  const uint32_t soft = tl_mix(bg, ink, 0.30f), edge = tl_mix(bg, 0x000000, 0.06f);
   const float sc = h / TILE_K;  // the demo's numbers are for a 220 px card
 
   halo_rrect(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 21 * sc, edge, alpha);
   halo_rrect(x0, y0, x1, y1, 20 * sc, bg, alpha);
 
-  // The icon in its circle
+  // The icon in its circle: the card's own colour on the tint (and the tint on the card, off)
   const float icx = x0 + 48 * sc, icy = y0 + 48 * sc;
-  halo_circle(icx, icy, 28 * sc, soft, alpha);
+  halo_circle(icx, icy, 28 * sc, circle, alpha);
   if (L.icon && *L.icon) {
     const float isc = 28.0f * sc / 24;
-    halo_text(gl_ic24, L.icon, icx, icy - halo_text_mid(gl_ic24, L.icon) * isc, ink, alpha, 1, isc);
+    halo_text(gl_ic24, L.icon, icx, icy - halo_text_mid(gl_ic24, L.icon) * isc, accent, alpha, 1, isc);
   }
 
-  // The switch
-  const float sw = 62 * sc, sh = 32 * sc, sx = x1 - 18 * sc - sw, sy = y0 + 22 * sc;
-  halo_rrect(sx, sy, sx + sw, sy + sh, sh / 2, r.p_on.x > 0.5f ? accent : soft, alpha);
+  // The switch, level with the icon
+  const float sw = 62 * sc, sh = 34 * sc, sx = x1 - 19 * sc - sw, sy = y0 + 31 * sc;
+  halo_rrect(sx, sy, sx + sw, sy + sh, sh / 2, tl_mix(soft, accent, on), alpha);
   halo_circle(sx + sh / 2 + r.p_on.x * (sw - sh), sy + sh / 2, sh / 2 - 4 * sc, 0xFFFFFF, alpha);
 
   // The name and the state
-  if (L.font) halo_text(*L.font, L.text ? L.text : "", x0 + 20 * sc, y0 + 96 * sc, ink, alpha);
+  if (L.font) halo_text(*L.font, L.text ? L.text : "", x0 + 20 * sc, y0 + 96 * sc, ink, alpha, 0, r.v.s);
   char line[24];
   const int pct = (int)(r.p_pct.x + 0.5f);
   if (r.p_on.x > 0.5f) snprintf(line, sizeof(line), "On \u00B7 %d %%", pct);
   else snprintf(line, sizeof(line), "Off");
-  if (L.font2) halo_text(*L.font2, line, x0 + 20 * sc, y0 + 124 * sc, accent, alpha);
+  if (L.font2) halo_text(*L.font2, line, x0 + 20 * sc, y0 + 124 * sc, on > 0.5f ? accent : tl_mix(ink, bg, 0.2f), alpha, 0, r.v.s);
 
-  // The ruler: nine ticks, the ones behind the level lit, the hand on it
-  const float r0 = x0 + 20 * sc, r1 = x1 - 20 * sc, ry = y1 - 28 * sc, span = r1 - r0, step = span / 8;
+  // The ruler: thirteen ticks (every third one tall), the ones behind the level lit, the hand on it
+  const float r0 = x0 + 19 * sc, r1 = x1 - 19 * sc, ry = y1 - 41 * sc, span = r1 - r0, step = span / 12;
   const float at = r0 + span * r.p_pct.x / 100;
-  for (int t = 0; t < 9; t++) {
-    const float tx = r0 + t * step;
-    halo_rrect(tx - 1.2f * sc, ry - 9 * sc, tx + 1.2f * sc, ry + 9 * sc, 1.2f * sc, tx <= at + 0.5f ? accent : soft, alpha);
+  for (int t = 0; t < 13; t++) {
+    const float tx = r0 + t * step, hh = (t % 3 ? 8.0f : 14.5f) * sc;
+    const bool lit = on > 0.5f && tx <= at + 0.5f;
+    halo_rrect(tx - 1.3f * sc, ry - hh, tx + 1.3f * sc, ry + hh, 1.3f * sc, lit ? accent : soft, alpha);
   }
-  halo_circle(at, ry, 13 * sc, soft, alpha);
-  halo_circle(at, ry, 11 * sc, 0xFFFFFF, alpha);
-  halo_circle(at, ry, 4 * sc, accent, alpha);
+  const float ka = alpha * on;  // off, it rests without a hand (as Fluvy's plain switch)
+  if (ka > 0.01f) {
+    halo_circle(at, ry, 23.5f * sc, 0xFFFFFF, ka);
+    halo_circle(at, ry, 20.5f * sc, accent, ka);
+    halo_circle(at, ry, 17.9f * sc, 0xFFFFFF, ka);
+    halo_circle(at, ry, 4.0f * sc, accent, ka);
+  }
 }

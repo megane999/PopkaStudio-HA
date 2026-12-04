@@ -865,6 +865,10 @@ static void screen_layout(int s, const HaloView &v) {
 #if HAS_SHADE
     if (L.kind == FL_SHADE) continue;  // (last, over everything: below)
 #endif
+    if (L.kind == FL_TILE) {  // (one picture: the card follows its screen's view, and the editor's frame is the card)
+      tile_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
     if (fl_section(L.kind)) {
 #ifndef HALO_ROUND
       if (L.kind == FL_DISPLAY) dp_link = &L;
