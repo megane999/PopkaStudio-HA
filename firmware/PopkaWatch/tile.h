@@ -33,6 +33,32 @@ static inline uint32_t tl_mix(uint32_t a, uint32_t b, float t) {  // a toward b
   return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
 }
 
+static uint32_t tl_hsl(float h, float s, float l) {  // h 0..360, s and l 0..1
+  const float c = (1 - fabsf(2 * l - 1)) * s, hp = h / 60.0f;
+  const float x = c * (1 - fabsf(fmodf(hp, 2.0f) - 1)), m = l - c / 2;
+  float r = 0, g = 0, b = 0;
+  if (hp < 1) r = c, g = x;
+  else if (hp < 2) r = x, g = c;
+  else if (hp < 3) g = c, b = x;
+  else if (hp < 4) g = x, b = c;
+  else if (hp < 5) r = x, b = c;
+  else r = c, b = x;
+  const int R = (int)((r + m) * 255 + 0.5f), G = (int)((g + m) * 255 + 0.5f), B = (int)((b + m) * 255 + 0.5f);
+  return (uint32_t)R << 16 | (uint32_t)G << 8 | (uint32_t)B;
+}
+
+// Fluvy's accentFill: the accent's hue and a touch more of its colour, as a pale surface (dark card — a dark one). A plain
+// mix of the accent into the card would wash the green out of Sage (#dfe9da is greener than such a mix gives)
+static uint32_t tl_fill(uint32_t card, uint32_t accent) {
+  const float r = (accent >> 16 & 255) / 255.0f, g = (accent >> 8 & 255) / 255.0f, b = (accent & 255) / 255.0f;
+  const float mx = fmaxf(r, fmaxf(g, b)), mn = fminf(r, fminf(g, b)), d = mx - mn;
+  float h = 0;
+  if (d > 0.0001f) h = mx == r ? 60 * fmodf((g - b) / d + 6, 6.0f) : mx == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  const float s = mx <= 0 ? 0 : d / (1 - fabsf(2 * (mx + mn) / 2 - 1));
+  const float luma = (0.2126f * (card >> 16 & 255) + 0.7152f * (card >> 8 & 255) + 0.0722f * (card & 255)) / 255.0f;
+  return tl_hsl(h, fminf(1, s + 0.09f), luma > 0.5f ? 0.885f : 0.22f);
+}
+
 // ---------- Home Assistant, when a broker was given ----------
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
 #define TILE_HA 1
@@ -164,7 +190,7 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
   tl_box(k, vx, vy, x0, y0, x1, y1);
   const float h = (x1 - x0);
   const uint32_t card = L.color3, ink = L.color2, accent = L.color;
-  const uint32_t fill = tl_mix(card, accent, 0.18f);  // the accent's pale surface (Fluvy's accentFill: on — the card, off — the circle)
+  const uint32_t fill = tl_fill(card, accent);  // the accent's pale surface (Fluvy's accentFill: on — the card, off — the circle)
   const float on = halo_clamp01(r.p_on.x);
   const uint32_t bg = tl_mix(card, fill, on);
   const uint32_t circle = tl_mix(fill, card, on);
