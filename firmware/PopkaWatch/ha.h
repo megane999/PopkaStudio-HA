@@ -3,9 +3,9 @@
 // The board joins the Wi-Fi picked in the editor and keeps it (hclk_holds: HCLK_HOLD_HA), opens one MQTT connection to the broker and
 // follows the entities it was told to follow. States come as Home Assistant's MQTT statestream publishes them —
 // <prefix>/<domain>/<object>/state ("on", "off") and …/attributes (the JSON: percentage, friendly_name…); commands go
-// to popka/<domain>/<object>/set ("ON", "OFF"), which a small automation on the HA side turns into the entity's service
-// call (docs/home-assistant/mqtt.md). Nothing here knows about a particular device: a fan, a light and a switch are the
-// same three topics.
+// to popka/<domain>/<object>/set ("ON", "OFF", a number, PLAYPAUSE…), which a small automation on the HA side turns into
+// the entity's service call (docs/home-assistant/mqtt.md). Nothing here knows about a particular device: a fan, a light
+// and a switch are the same three topics.
 //
 // The broker is the editor's (secrets/mqtt.json, written into the build copy as mqtt_net.h: never in git, never in a
 // project), like the Wi-Fi password. Without it this file builds nothing and says so.
@@ -36,15 +36,26 @@
 #endif
 
 #define HA_MAX 8      // entities the panel follows (one per tile on the screens)
-#define HA_ID 44      // "domain.object_id"
-#define HA_TOPIC 96
+#define HA_ID 80      // "domain.object_id" (the editor's entity ids can be long: fan.spalnia_..._fan_019e00)
+#define HA_TOPIC 160
+#define HA_PAY 2048   // a media_player's attributes are bigger than a fan's
+
+// (wxfetch.h — the weather from Open-Meteo; a weather entity's state goes there too)
+#if FN_WIFI && !defined(__EMSCRIPTEN__)
+void wx_ha_got(int16_t now, const char *state, const char *name);
+#endif
 
 struct HaEntity {
-  char id[HA_ID];      // "fan.ac_fan"
+  char id[HA_ID];        // "fan.ac_fan"
   char topic[HA_TOPIC];  // <prefix>/fan/ac_fan/state — what the tiles ask about
   volatile int8_t on;    // -1 — not known yet, 0 — off, 1 — on
-  volatile int16_t pct;  // -1 — not known, else 0..100 (a fan's speed, a light's brightness)
+  volatile int16_t pct;  // -1 — not known, else 0..100 (a fan's speed, a light's brightness, a player's volume)
   volatile bool subbed;
+  char st[24];           // the state word: "on", "off", "playing", "idle", "cloudy"…
+  char name[40];         // friendly_name
+  char title[64];        // media_player: media_title
+  char artist[64];       // media_player: media_artist
+  int16_t temp;          // weather: temperature
 };
 
 static HaEntity ha_ents[HA_MAX];
@@ -71,6 +82,8 @@ static HaEntity *ha_add_ent(const char *id) {
   for (char *p = e->topic; *p; p++)
     if (*p == '.') *p = '/';
   e->on = -1, e->pct = -1, e->subbed = false;
+  e->st[0] = e->name[0] = e->title[0] = e->artist[0] = 0;
+  e->temp = INT16_MIN;
   return e;
 }
 
@@ -82,6 +95,32 @@ int8_t ha_state(const char *id) {  // -1 — not known yet, 0 — off, 1 — on
 int16_t ha_percent(const char *id) {
   HaEntity *e = ha_find(id);
   return e ? e->pct : -1;
+}
+
+// A media player: its words and level, copied for the screen (the MQTT task writes them on core 0)
+bool ha_media(const char *id, char *title, size_t tn, char *artist, size_t an, char *st, size_t sn, int8_t *vol, int8_t *on) {
+  HaEntity *e = ha_find(id);
+  if (!e) return false;
+  portENTER_CRITICAL(&ha_mux);
+  if (title) strlcpy(title, e->title, tn);
+  if (artist) strlcpy(artist, e->artist, an);
+  if (st) strlcpy(st, e->st, sn);
+  if (vol) *vol = e->pct;
+  if (on) *on = e->on;
+  portEXIT_CRITICAL(&ha_mux);
+  return true;
+}
+
+// A weather entity: its number, state and name, copied for the frame task
+bool ha_weather(const char *id, int16_t *temp, char *st, size_t sn, char *name, size_t nn) {
+  HaEntity *e = ha_find(id);
+  if (!e) return false;
+  portENTER_CRITICAL(&ha_mux);
+  if (temp) *temp = e->temp;
+  if (st) strlcpy(st, e->st, sn);
+  if (name) strlcpy(name, e->name, nn);
+  portEXIT_CRITICAL(&ha_mux);
+  return e->temp != INT16_MIN && e->st[0];
 }
 
 // ---------- The broker ----------
@@ -106,8 +145,8 @@ static void ha_event(void *, esp_event_base_t, int32_t id, void *data) {
     ha_up = false;
     LOG("ha: mqtt lost\n");
   } else if (id == MQTT_EVENT_DATA) {
-    if (ev->topic_len > HA_TOPIC + 16 || ev->data_len > 512) return;
-    char topic[HA_TOPIC + 24], payload[520];
+    if (ev->topic_len > HA_TOPIC + 16 || ev->data_len > HA_PAY) return;
+    char topic[HA_TOPIC + 24], payload[HA_PAY + 1];
     const int tn = min(ev->topic_len, (int)sizeof(topic) - 1), pn = min(ev->data_len, (int)sizeof(payload) - 1);
     memcpy(topic, ev->topic, tn), topic[tn] = 0;
     memcpy(payload, ev->data, pn), payload[pn] = 0;
@@ -116,14 +155,34 @@ static void ha_event(void *, esp_event_base_t, int32_t id, void *data) {
       if (!strncmp(topic, e->topic, strlen(e->topic))) {  // .../state
         const bool on = !strcmp(payload, "on") || !strcmp(payload, "open") || !strcmp(payload, "playing");
         if (e->on != (int8_t)on) LOG("ha: %s %s\n", e->id, on ? "on" : "off");
+        portENTER_CRITICAL(&ha_mux);
+        strlcpy(e->st, payload, sizeof(e->st));
         e->on = on;
-        if (!on) e->pct = 0;
-      } else if (strlen(topic) == strlen(e->topic) + 11 && !strncmp(topic, e->topic, strlen(e->topic) - 6) &&
+        if (!on && strncmp(e->id, "media_player.", 13)) e->pct = 0;  // (a player keeps its volume when paused)
+        portEXIT_CRITICAL(&ha_mux);
+      } else if (strlen(topic) == strlen(e->topic) + 5 && !strncmp(topic, e->topic, strlen(e->topic) - 6) &&
                  !strcmp(topic + strlen(topic) - 11, "/attributes")) {
-        JsonDocument doc;  // (a fan's percentage, a light's brightness)
+        JsonDocument doc;  // (a fan's percentage, a light's brightness, a player's words, a weather's number)
         if (!deserializeJson(doc, payload, pn)) {
+          portENTER_CRITICAL(&ha_mux);
           if (doc["percentage"].is<int>()) e->pct = doc["percentage"].as<int>();
           else if (doc["brightness"].is<int>()) e->pct = doc["brightness"].as<int>() * 100 / 255;
+          if (doc["volume_level"].is<float>() || doc["volume_level"].is<int>())
+            e->pct = (int16_t)lroundf(doc["volume_level"].as<float>() * 100);
+          if (doc["friendly_name"].is<const char *>()) strlcpy(e->name, doc["friendly_name"].as<const char *>(), sizeof(e->name));
+          if (doc["media_title"].is<const char *>()) strlcpy(e->title, doc["media_title"].as<const char *>(), sizeof(e->title));
+          if (doc["media_artist"].is<const char *>()) strlcpy(e->artist, doc["media_artist"].as<const char *>(), sizeof(e->artist));
+          if (doc["temperature"].is<float>() || doc["temperature"].is<int>())
+            e->temp = (int16_t)lroundf(doc["temperature"].as<float>());
+          portEXIT_CRITICAL(&ha_mux);
+#if FN_WIFI && !defined(__EMSCRIPTEN__)
+          if (!strncmp(e->id, "weather.", 8)) {  // (the face's pill and the Weather screens)
+            int16_t t = INT16_MIN;
+            char st[24] = {}, nm[40] = {};
+            ha_weather(e->id, &t, st, sizeof(st), nm, sizeof(nm));
+            if (t != INT16_MIN && st[0]) wx_ha_got(t, st, nm);
+          }
+#endif
         }
       }
     }
@@ -135,18 +194,46 @@ static bool ha_publish(const char *topic, const char *payload) {
   return esp_mqtt_client_publish(ha_client, topic, payload, 0, 1, 0) >= 0;
 }
 
-bool ha_set(const char *id, bool on) {  // "fan.ac_fan" → popka/fan/ac_fan/set "ON" | "OFF"
-  HaEntity *e = ha_add_ent(id);
-  if (!e) return false;
-  char topic[HA_TOPIC], dom[HA_ID];
+// "fan.ac_fan" → popka/fan/ac_fan/set
+static bool ha_cmd_topic(const char *id, char *topic, size_t n) {
+  char dom[HA_ID];
   strlcpy(dom, id, sizeof(dom));
   char *dot = strchr(dom, '.');
   if (!dot) return false;
   *dot = '/';
-  snprintf(topic, sizeof(topic), "popka/%s/set", dom);
+  snprintf(topic, n, "popka/%s/set", dom);
+  return true;
+}
+
+bool ha_set(const char *id, bool on) {  // "fan.ac_fan" → popka/fan/ac_fan/set "ON" | "OFF"
+  HaEntity *e = ha_add_ent(id);
+  if (!e) return false;
+  char topic[HA_TOPIC];
+  if (!ha_cmd_topic(id, topic, sizeof(topic))) return false;
   const bool sent = ha_publish(topic, on ? "ON" : "OFF");
   LOG("ha: %s → %s%s\n", on ? "ON" : "OFF", topic, sent ? "" : " (broker not up)");
   if (sent) e->on = on ? 1 : 0, e->pct = on ? e->pct : 0;  // (optimistic: the state topic confirms it)
+  return sent;
+}
+
+bool ha_set_pct(const char *id, int pct) {  // "fan.ac_fan" → popka/fan/ac_fan/set "40"
+  HaEntity *e = ha_add_ent(id);
+  if (!e) return false;
+  pct = constrain(pct, 0, 100);
+  char topic[HA_TOPIC], payload[8];
+  if (!ha_cmd_topic(id, topic, sizeof(topic))) return false;
+  snprintf(payload, sizeof(payload), "%d", pct);
+  const bool sent = ha_publish(topic, payload);
+  LOG("ha: %s%% → %s%s\n", payload, topic, sent ? "" : " (broker not up)");
+  if (sent) e->on = 1, e->pct = pct;  // (optimistic)
+  return sent;
+}
+
+bool ha_media_cmd(const char *id, const char *cmd) {  // "media_player.kabinet" → popka/media_player/kabinet/set "PLAYPAUSE"
+  char topic[HA_TOPIC];
+  if (!ha_cmd_topic(id, topic, sizeof(topic))) return false;
+  const bool sent = ha_publish(topic, cmd);
+  LOG("ha: %s → %s%s\n", cmd, topic, sent ? "" : " (broker not up)");
   return sent;
 }
 
@@ -181,8 +268,8 @@ static void ha_net_task(void *) {
       c.session.keepalive = 30;
       c.network.disable_auto_reconnect = false;
       c.network.reconnect_timeout_ms = 3000;
-      c.buffer.size = 1024, c.buffer.out_size = 1024;
-      c.task.priority = 3, c.task.stack_size = 4096;  // (below the frame engine's 5: it never waits for the net)
+      c.buffer.size = HA_PAY, c.buffer.out_size = 1024;  // (a media player's attributes do not fit 1024)
+      c.task.priority = 3, c.task.stack_size = 6144;      // (below the frame engine's 5: it never waits for the net)
       ha_client = esp_mqtt_client_init(&c);
       if (!ha_client) {
         LOG("ha: no MQTT client (memory)\n");
@@ -200,25 +287,37 @@ static void ha_net_task(void *) {
 static void ha_command(const char *a) {
   if (!*a) {
     LOG("ha: broker %s:%d, %d entities\n", PW_MQTT_HOST, (int)PW_MQTT_PORT, ha_n);
-    for (int i = 0; i < ha_n; i++)
-      LOG("ha:   %s %s%s%s\n", ha_ents[i].id, ha_ents[i].on < 0 ? "unknown" : ha_ents[i].on ? "on" : "off",
-          ha_ents[i].pct >= 0 ? ", " : "", ha_ents[i].pct >= 0 ? String(ha_ents[i].pct).c_str() : "");
+    for (int i = 0; i < ha_n; i++) {
+      HaEntity &e = ha_ents[i];
+      if (!strncmp(e.id, "weather.", 8))
+        LOG("ha:   %s %s, %d C\n", e.id, e.st[0] ? e.st : "?", e.temp == INT16_MIN ? 0 : e.temp);
+      else if (!strncmp(e.id, "media_player.", 13))
+        LOG("ha:   %s %s, %s - %s, vol %d\n", e.id, e.st[0] ? e.st : "?", e.title, e.artist, e.pct);
+      else
+        LOG("ha:   %s %s%s%s\n", e.id, e.on < 0 ? "unknown" : e.on ? "on" : "off",
+            e.pct >= 0 ? ", " : "", e.pct >= 0 ? String(e.pct).c_str() : "");
+    }
     return;
   }
   char cmd[8] = {}, id[HA_ID] = {};
-  if (sscanf(a, "%7s %43s", cmd, id) < 1) return;
+  if (sscanf(a, "%7s %79s", cmd, id) < 1) return;
   if (!strcmp(cmd, "add") && *id) return ha_follow(id);
   if (!strcmp(cmd, "on") && *id) return (void)ha_set(id, true);
   if (!strcmp(cmd, "off") && *id) return (void)ha_set(id, false);
+  if (!strcmp(cmd, "pct") && *id) {  // (a level: ha pct fan.ac_fan 40)
+    int pct = 0;
+    if (sscanf(a, "%*s %*s %d", &pct) == 1) return (void)ha_set_pct(id, pct);
+    return;
+  }
   if (!strcmp(cmd, "pub")) {  // (a raw publish, to try a topic by hand: ha pub some/topic hi)
     const char *t = strchr(a, ' ') ? strchr(a, ' ') + 1 : "";
     char topic[HA_TOPIC] = {};
-    sscanf(t, "%95s", topic);
+    sscanf(t, "%159s", topic);
     const char *payload = strchr(t, ' ') ? strchr(t, ' ') + 1 : "";
     LOG("ha: pub %s = %s → %s\n", topic, payload, ha_publish(topic, payload) ? "sent" : "not sent");
     return;
   }
-  LOG("ha: ha | ha add <entity> | ha on|off <entity> | ha pub <topic> <payload>\n");
+  LOG("ha: ha | ha add <entity> | ha on|off <entity> | ha pct <entity> <0-100> | ha pub <topic> <payload>\n");
 }
 
 static void ha_begin() {
@@ -226,10 +325,12 @@ static void ha_begin() {
     LOG("ha: no broker — set it in PopkaStudio (Settings → Home Assistant)\n");
     return;
   }
-  for (char list[160], *save = nullptr, *id; strlcpy(list, PW_HA_ENTITIES, sizeof(list)) && (id = strtok_r(list, ",", &save));)
+  char list[640];  // (copied once: strtok_r keeps its own place in it)
+  strlcpy(list, PW_HA_ENTITIES, sizeof(list));
+  for (char *save = nullptr, *id = strtok_r(list, ",", &save); id; id = strtok_r(nullptr, ",", &save))
     if (*id) ha_add_ent(id);
   halo_command("ha", ha_command);
-  xTaskCreatePinnedToCore(ha_net_task, "ha_net", 4096, nullptr, 2, nullptr, 0);
+  xTaskCreatePinnedToCore(ha_net_task, "ha_net", 6144, nullptr, 2, nullptr, 0);
   LOG("ha: start, broker %s:%d\n", PW_MQTT_HOST, (int)PW_MQTT_PORT);
 }
 #endif  // __EMSCRIPTEN__

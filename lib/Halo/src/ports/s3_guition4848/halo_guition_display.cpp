@@ -234,7 +234,7 @@ struct Late {
   uint16_t chunk, busy_us, gap_us, pend;
 };
 static DRAM_ATTR Late lates[8];
-static DRAM_ATTR volatile uint32_t empty_t, vs_isr_t, gap_max, gap_early, from_vsync, isr_core;
+static DRAM_ATTR volatile uint32_t empty_t, vs_isr_t, gap_max, gap_early, from_vsync, mid_restarts, isr_core;
 static volatile bool no_writes;
 static void *volatile bb_seen[2];  // the driver's bounce buffers (they come to the fill callback)  // (debug: lcd nowrite — bands are dropped, not written)
 
@@ -253,6 +253,12 @@ static bool IRAM_ATTR on_bounce_empty(esp_lcd_panel_handle_t, void *buf, int pos
     if (gap < 400) gap_early = gap_early + 1;
   }
   BaseType_t woken = pdFALSE;
+  // A fill call 20 ms after the last one cannot happen in a stream that runs a frame every 17.7 ms: something held the
+  // interrupts (a 43 ms hold was seen in the logs), and the driver then restarts the LCD's transaction on the spot,
+  // mid-scan — the DMA feeding row 0 while the panel is at row N, and it stays that way: the picture rolls (the top
+  // comes out at the bottom) and the engine's bands land in the pass being shown (the dark stripes). A pass that begins
+  // early in the frame is the same fault seen from the other side. Both are counted here; the watch task below heals.
+  if (gap > 20000 || (pos_px == 0 && t_in - vs_isr_t < 15000)) mid_restarts = mid_restarts + 1;
   if (pos_px == 0) {  // a new pass over the frame buffer: "TE"
     const uint32_t now = (uint32_t)esp_timer_get_time();
     portENTER_CRITICAL_ISR(&te_mux);
@@ -449,14 +455,12 @@ void hd_regs(char *out, int n) {
            (unsigned long)wm.max_us);
 }
 
-// The RGB stream (no frame buffer in the driver, two bounce buffers that we fill) and the copy engines. Their interrupts go
-// to the core that sets them up: a task there does it
-static volatile int stream_ok = -1;
-static int stream_start() {
-  if (!m2m_init(bm, 4, 5, bm_eof) || !m2m_init(wm, HALO_ROWS, 0, wm_eof)) {
-    LOG("display: no GDMA channels for the copies\n");
-    return 0;
-  }
+// The esp_lcd panel: fresh timing, a fresh DMA ring. The ring's phase against the panel's scan is what a stall breaks —
+// the driver restarts the LCD's transaction on the spot, mid-scan, and the ring then stays K rows off forever: a small K
+// reads as the dark stripes on a ticking digit (the engine's bands land in the pass being shown), a big one as the
+// rolled picture (the top rows come out at the bottom). A fresh ring begins in phase, as at boot — and the panel needs
+// nothing: it is stream-through and re-locks to every VSYNC it sees.
+static int panel_start() {
   esp_lcd_rgb_panel_config_t c = {};
   c.clk_src = LCD_CLK_SRC_DEFAULT;
   c.timings.pclk_hz = PCLK_HZ;
@@ -486,12 +490,57 @@ static int stream_start() {
   cbs.on_vsync = on_vsync;
   cbs.on_bounce_empty = on_bounce_empty;
   esp_lcd_rgb_panel_register_event_callbacks(panel, &cbs, nullptr);
+  pend_buf = nullptr;  // (a fill asked for by the old stream never belongs to the new one)
   esp_lcd_panel_reset(panel);
   esp_lcd_panel_init(panel);
-
   return 1;
 }
 
+// The stream begins: the copy engines once, the panel on top of them
+static int stream_start() {
+  if (!m2m_init(bm, 4, 5, bm_eof) || !m2m_init(wm, HALO_ROWS, 0, wm_eof)) {
+    LOG("display: no GDMA channels for the copies\n");
+    return 0;
+  }
+  return panel_start();
+}
+
+// The stream's own medicine: the ring's phase is the only thing broken (the panel re-locks to every VSYNC, the frame
+// buffer's content was proven clean), so the panel is made anew — the ring begins a frame in phase, one or two frames
+// dark at most. esp_lcd_rgb_panel_restart was tried first: it sets a flag for the next VSYNC, but nothing came of it
+// on this driver build — the roll stayed. "lcd reinit" calls this on demand; the watch task below, on the fault.
+static volatile bool resync_busy;
+static void display_resync() {
+  if (resync_busy) return;
+  resync_busy = true;
+  esp_lcd_panel_del(panel);
+  LOG("display: the stream made anew — the ring begins a frame in phase\n");
+  if (!panel_start()) LOG("display: the panel did not start again — a reboot is the only cure left\n");
+  resync_busy = false;
+}
+
+// The display's own watch: it sees the stream's fault the moment it happens (a healthy stream shows none — a day of
+// counters says so) and makes the stream anew. No more often than every 5 s: a fault that keeps coming back is worth
+// answering fast, the remake is a frame of dark.
+static void heal_task(void *) {
+  vTaskDelay(pdMS_TO_TICKS(10000));  // (the first seconds after boot settle on their own)
+  uint32_t mid0 = mid_restarts, last = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    const uint32_t mid = mid_restarts;
+    if (mid < mid0) mid0 = mid;  // (the lcd command's print does not zero it, but stay honest anyway)
+    const bool fault = mid > mid0;
+    mid0 = mid;
+    if (!fault) continue;
+    const uint32_t now = millis();
+    if (last && now - last < 5000) continue;
+    last = now;
+    display_resync();
+    mid0 = mid_restarts;
+  }
+}
+
+static volatile int stream_ok = -1;
 static void stream_task(void *) {
   stream_ok = stream_start();
   vTaskDelete(nullptr);
@@ -556,16 +605,20 @@ bool hd_begin(uint32_t, int buffers, uint8_t brightness) {
   const uint32_t t0 = millis();
   st7701_init();
   hd_set_brightness(brightness);
+  xTaskCreate(heal_task, "halo_heal", 3072, nullptr, 2, nullptr);
 
   // lcd — the copies since the last time: how fast the fills and the writes went, how many fills were late
   halo_command("lcd", [](const char *a) {
     if (!strcmp(a, "nowrite")) return (void)(no_writes = !no_writes);
+    // The mid_restarts counter sees the stream's own fault; this is the same medicine by hand (the panel's table alone
+    // was tried first: the panel re-locks, the roll stays — the stream is the one out of step)
+    if (!strcmp(a, "reinit")) return (void)display_resync();
     if (!strcmp(a, "mem")) {
       LOG("lcd: bounce %p %p, band buffers %p %p %p %p, descriptors %p %p\n", bb_seen[0], bb_seen[1], bufs[0], bufs[1],
           bufs[2], nbufs > 3 ? bufs[3] : nullptr, bm.td, wm.td);
       return;
     }
-    static uint32_t t0, bn0, bs0, bb0, wn0, ws0, wb0, late0;
+    static uint32_t t0, bn0, bs0, bb0, wn0, ws0, wb0, late0, mid0;
     const uint32_t now = millis(), dt = max((uint32_t)1, now - t0);
     const uint32_t bn = bm.n - bn0, wn = wm.n - wn0, bs = bm.sum_us - bs0, ws = wm.sum_us - ws0;
     const uint32_t bb = bm.bytes - bb0, wb = wm.bytes - wb0;
@@ -575,8 +628,10 @@ bool hd_begin(uint32_t, int buffers, uint8_t brightness) {
         (unsigned long)(late_fills - late0), (unsigned long)wn, ws ? wb / (float)ws : 0, wb / (dt * 1000.0f),
         (unsigned long)wm.max_us, ws / (dt * 10.0f), (unsigned long)pass_period, (unsigned long)te_blank,
         (unsigned long)read_at[0], (unsigned long)read_at[1], (unsigned long)read_at[2], (unsigned long)read_at[CHUNKS - 1]);
-    LOG("lcd: fill calls (core %lu): longest gap %lu us, %lu too soon after the last one, %lu from the restart at VSYNC\n",
-        (unsigned long)isr_core, (unsigned long)gap_max, (unsigned long)gap_early, (unsigned long)from_vsync);
+    LOG("lcd: fill calls (core %lu): longest gap %lu us, %lu too soon after the last one, %lu from the restart at VSYNC, "
+        "%lu mid-frame\n",
+        (unsigned long)isr_core, (unsigned long)gap_max, (unsigned long)gap_early, (unsigned long)from_vsync,
+        (unsigned long)(mid_restarts - mid0));
     gap_max = gap_early = from_vsync = 0;
     LOG("lcd: the LCD's DMA at VSYNC (channel %d): %05lX x%lu, %05lX x%lu, %05lX x%lu, %05lX x%lu, other %lu\n", lcd_ch,
         (unsigned long)vs_dscr[0], (unsigned long)vs_dscr_n[0], (unsigned long)vs_dscr[1], (unsigned long)vs_dscr_n[1],
@@ -589,6 +644,7 @@ bool hd_begin(uint32_t, int buffers, uint8_t brightness) {
           l.busy_us, l.gap_us, l.pend ? ", one already waiting" : "");
     }
     t0 = now, bn0 = bm.n, bs0 = bm.sum_us, bb0 = bm.bytes, wn0 = wm.n, ws0 = wm.sum_us, wb0 = wm.bytes, late0 = late_fills;
+    mid0 = mid_restarts;
     bm.max_us = wm.max_us = 0;
   });
   LOG("display: ST7701 480 x 480 ok (set up in %lu ms), RGB %u MHz from bounce buffers of %d rows, %d band buffers\n",

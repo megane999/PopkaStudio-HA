@@ -19,6 +19,10 @@ struct TileRun {
   HaloSpring p_on, p_pct;
   HaloView v;      // this frame's view: the card goes with its screen (to the gallery, under About)
   float x0, y0, x1, y1;  // its card on the screen, as it was last drawn (to ask for it again while it moves)
+  uint32_t hold;   // until then the broker's word does not undo what the finger just did (the command is on its way)
+  uint32_t color_card, color_accent, color_ink, qcard, qaccent, qink, fill;
+  uint32_t bg, circle, soft, edge;
+  bool colors_ready;
 };
 static TileRun tl_run[TILE_MAX];
 static HaloSpringK tl_kfast, tl_kslow;
@@ -72,19 +76,19 @@ static inline uint32_t tl_565(uint32_t rgb) {
 #endif
 
 static void tl_init(TileRun &r) {
-  r.ready = true, r.on = true, r.want = 70, r.v = HaloView{};
+  r.ready = true, r.on = true, r.want = 70, r.v = HaloView{}, r.hold = 0;
   halo_spring_set(r.p_on, 1);
   halo_spring_set(r.p_pct, 70);
 }
 
-static void tl_set(const FaceLayer &L, int i, bool on, float want) {
+static void tl_set(const FaceLayer &L, int i, bool on, float want, bool send = true) {
   TileRun &r = tl_run[i];
   if (!r.ready) tl_init(r);
   r.on = on, r.want = constrain(want, 0.0f, 100.0f);
   r.p_on.target = r.on ? 1 : 0;
   r.p_pct.target = r.on ? r.want : 0;
 #ifdef TILE_HA
-  if (L.sub && *L.sub) ha_set(L.sub, on);
+  if (send && L.sub && *L.sub) ha_set(L.sub, on);
 #endif
 }
 
@@ -98,18 +102,35 @@ static void tl_rect(const FaceLayer &L, float x, float y, float &x0, float &y0, 
   tl_box(L.k, x, y, x0, y0, x1, y1);
 }
 
+// What the card tells the broker: on/off, or a fan's and a light's level (0..100); a switch takes only on/off
+static void tl_send(const FaceLayer &L, int i) {
+#ifdef TILE_HA
+  if (!L.sub || !*L.sub) return;
+  TileRun &r = tl_run[i];
+  tl_run[i].hold = halo_ms() + 700;  // (the broker's state is stale until the command gets there)
+  const bool pct = !strncmp(L.sub, "fan.", 4) || !strncmp(L.sub, "light.", 6);
+  if (r.on && pct && r.want > 0.5f) ha_set_pct(L.sub, (int)(r.want + 0.5f));
+  else ha_set(L.sub, r.on);
+#endif
+}
+
 static bool tile_touch(const FaceScreen &S) {
   const HaloFinger &f = halo_finger;
   if (!f.pressed && !f.dragging && !f.released) return false;
   if (f.pressed) {
     tl_finger = -1, tl_ruler = false;
+    if (f.owner) return false;  // (the quick settings panel or a page gesture took it)
     for (int i = S.n - 1; i >= 0; i--) {
       const FaceLayer &L = S.layers[i];
       if (L.kind != FL_TILE || L.hidden) continue;
       float x0, y0, x1, y1;
       tl_rect(L, face_base_x(L) + L.dx, face_base_y(L) + L.dy, x0, y0, x1, y1);
       if (f.x >= x0 && f.x <= x1 && f.y >= y0 && f.y <= y1) {
-        tl_finger = i, halo_finger_claim(&tl_run[i]);
+        tl_finger = i;
+        const float kk = L.k;
+        // A press on the ruler claims the finger now (the page's swipe must not take it); the level itself moves
+        // only with the finger, and the broker hears it once, on the release.
+        if (f.y > y1 - 72 * kk && halo_finger_claim(&tl_run[i])) tl_ruler = true;
         break;
       }
     }
@@ -121,16 +142,35 @@ static bool tile_touch(const FaceScreen &S) {
   float x0, y0, x1, y1;
   tl_rect(L, face_base_x(L) + L.dx, face_base_y(L) + L.dy, x0, y0, x1, y1);
   const float k = L.k;
-  if (f.drag_start && f.y0 > y1 - 46 * k) tl_ruler = true;  // began on the ruler (as tall as it is at k)
-  if (tl_ruler && f.dragging && fabsf(f.x - f.x0) > 6) {
+  if (f.drag_start) {
+    if (f.y0 > y1 - 72 * k) {  // began on the ruler (as tall as it is at k)
+      if (!halo_finger_claim(&tl_run[tl_finger])) return (tl_finger = -1), false;
+      tl_ruler = true;
+    } else if (f.horiz) {  // sideways: the page's, not the card's — let the navigation have it
+      tl_finger = -1;
+      return false;
+    } else if (!halo_finger_claim(&tl_run[tl_finger])) {
+      tl_finger = -1;
+      return false;
+    }
+  }
+  if (tl_ruler && f.dragging && !f.released) {
     const float v = (f.x - (x0 + 20 * k)) * 100 / (x1 - x0 - 40 * k);
-    tl_set(L, tl_finger, v > 0.5f, v);
+    tl_set(L, tl_finger, v > 0.5f, v, false);  // (the broker hears it once, on the release)
+    halo_spring_set(r.p_pct, r.p_pct.target);  // (the knob follows the finger exactly, not through the spring)
     halo_damage(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
     return true;
   }
   if (f.released) {
-    if (!tl_ruler && f.tap) {
-      tl_set(L, tl_finger, !r.on, r.want > 0.5f ? r.want : 70);
+    if (tl_ruler && f.dragging) {  // (a real drag; a mere tap on the ruler leaves the level alone)
+      const float v = (f.x - (x0 + 20 * k)) * 100 / (x1 - x0 - 40 * k);
+      tl_set(L, tl_finger, v > 0.5f, v, false);  // (the last place of the finger)
+      halo_spring_set(r.p_pct, r.p_pct.target);
+      tl_send(L, tl_finger);
+      halo_damage(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+    } else if (!tl_ruler && f.tap) {
+      tl_set(L, tl_finger, !r.on, r.want > 0.5f ? r.want : 70, false);
+      tl_send(L, tl_finger);
       halo_damage(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
     }
     tl_finger = -1, tl_ruler = false;
@@ -160,6 +200,28 @@ static void tile_layout(const FaceScreen &S, int i, float a, const HaloView &v) 
   FaceRun &R = S.run[i];
   TileRun &r = tl_run[i];
   if (!r.ready) tl_init(r);
+  // Colors depend on the layer and its spring, not the band or drawing core.
+  // In particular tl_fill does HSL conversion; calculate it only when a color changes.
+  if (!r.colors_ready || r.color_card != L.color3 || r.color_accent != L.color || r.color_ink != L.color2) {
+    r.color_card = L.color3, r.color_accent = L.color, r.color_ink = L.color2;
+    r.qcard = tl_565(L.color3), r.qaccent = tl_565(L.color), r.qink = tl_565(L.color2);
+    r.fill = tl_565(tl_fill(r.qcard, r.qaccent));
+    r.colors_ready = true;
+  }
+  const float on = halo_clamp01(r.p_on.x);
+  r.bg = tl_565(tl_mix(r.qcard, r.fill, on));
+  r.circle = tl_565(tl_mix(r.fill, r.qcard, on));
+  r.soft = tl_565(tl_mix(r.bg, r.qink, 0.30f));
+  r.edge = tl_565(tl_mix(r.bg, 0x000000, 0.06f));
+#ifdef TILE_HA
+  // Read state once per layout, not once per band on each drawing core.
+  if (L.sub && *L.sub && halo_ms() >= r.hold && !(tl_ruler && tl_finger == i)) {
+    const int8_t st = ha_state(L.sub);
+    if (st >= 0 && (int)r.on != (int)st) r.on = st, r.p_on.target = st ? 1 : 0, r.p_pct.target = st ? r.want : 0;
+    const int16_t pc = ha_percent(L.sub);
+    if (pc >= 0 && st > 0 && (int)r.want != pc) r.want = pc, r.p_pct.target = pc;
+  }
+#endif
   const float x = face_base_x(L) + L.dx, y = face_base_y(L) + L.dy;
   R.ax = x, R.ay = y;
   float x0, y0, x1, y1;
@@ -182,28 +244,18 @@ static void tile_layout(const FaceScreen &S, int i, float a, const HaloView &v) 
 static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) {
   TileRun &r = tl_run[i];
   if (!r.ready) tl_init(r);
-#ifdef TILE_HA
-  if (L.sub && *L.sub) {  // the broker's word, when it has one (and it is not the finger's own doing)
-    const int8_t st = ha_state(L.sub);
-    if (st >= 0 && (int)r.on != (int)st) r.on = st, r.p_on.target = st ? 1 : 0, r.p_pct.target = st ? r.want : 0;
-    const int16_t pc = ha_percent(L.sub);
-    if (pc >= 0 && st > 0) r.want = pc;
-  }
-#endif
   const float vx = halo_view_x(r.v, x), vy = halo_view_y(r.v, y);
   const float k = L.k * r.v.s;
   alpha *= r.v.a;
+  if (alpha <= 0) return;
   float x0, y0, x1, y1;
   tl_box(k, vx, vy, x0, y0, x1, y1);
+  if (!halo_hits(x0 - 2, y0 - 2, x1 + 2, y1 + 2)) return;
   const float h = (x1 - x0);
-  const uint32_t card = L.color3, ink = L.color2, accent = L.color;
-  // (the fills on the 565 grid: solid, not woven — the text keeps its exact colour, its mask is antialiased anyway)
-  const uint32_t qcard = tl_565(card), qaccent = tl_565(accent), qink = tl_565(ink);
-  const uint32_t fill = tl_565(tl_fill(qcard, qaccent));  // the accent's pale surface (Fluvy's accentFill: on — the card, off — the circle)
+  const uint32_t ink = L.color2, accent = L.color;
+  const uint32_t qaccent = r.qaccent, qink = r.qink;
   const float on = halo_clamp01(r.p_on.x);
-  const uint32_t bg = tl_565(tl_mix(qcard, fill, on));
-  const uint32_t circle = tl_565(tl_mix(fill, qcard, on));
-  const uint32_t soft = tl_565(tl_mix(bg, qink, 0.30f)), edge = tl_565(tl_mix(bg, 0x000000, 0.06f));
+  const uint32_t bg = r.bg, circle = r.circle, soft = r.soft, edge = r.edge;
   const float sc = h / TILE_K;  // the demo's numbers are for a 220 px card
 
   halo_rrect(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 21 * sc, edge, alpha);

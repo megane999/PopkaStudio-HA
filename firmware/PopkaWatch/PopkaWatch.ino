@@ -49,6 +49,9 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #endif
 
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
+#if __has_include("mqtt_net.h")
+#include "mqtt_net.h"  // the broker and the entities picked in the editor — the build copy only, never in git
+#endif
 #include "ha.h"  // Home Assistant over MQTT — the broker from the editor, the entities the tiles follow (tile.h)
 #endif
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather

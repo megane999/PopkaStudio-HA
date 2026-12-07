@@ -134,6 +134,7 @@ const ICON = {
   pwr: '<svg viewBox="0 0 16 16"><path d="M8 2.5V8M4.6 4.6a4.8 4.8 0 1 0 6.8 0"/></svg>',
   display: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>',
   music: '<svg viewBox="0 0 16 16"><path d="M6 12V3.5l7-1.5v8.5"/><circle cx="4.3" cy="12" r="1.8"/><circle cx="11.3" cy="10.5" r="1.8"/></svg>',
+  media: '<svg viewBox="0 0 16 16"><path d="M6 12V3.5l7-1.5v8.5"/><circle cx="4.3" cy="12" r="1.8"/><circle cx="11.3" cy="10.5" r="1.8"/></svg>',
   games: '<svg viewBox="0 0 16 16"><rect x="1.8" y="4.5" width="12.4" height="7" rx="3.5"/><path d="M5 6.6v2.8M3.6 8h2.8"/><circle cx="10.4" cy="7.2" r=".6"/><circle cx="11.8" cy="8.8" r=".6"/></svg>',
   snkdots: '<svg viewBox="0 0 16 16"><path d="M3 13h4v-4h6V3"/></svg>',
   snkspace: '<svg viewBox="0 0 16 16"><path d="M3 13h4v-4h6V3"/></svg>',
@@ -979,7 +980,7 @@ export function renderScreens(stage) {
         class: 'icon-btn twist' + (open ? ' open' : ''), html: ICON.chev,
         title: open ? (n.kids ? 'Fold its screens' : 'Hide its pages') : n.kids ? 'Its screens' : 'Its pages',
         onclick: (e) => { e.stopPropagation(); setOpen(s, !open); renderScreens(stage); },
-      }) : h('span', { class: 'tag' }, s === home() || linkedScreens().includes(s) ? '' : 'not linked'),
+      }) : h('span', { class: 'tag' }, s === home() || linkedScreens().includes(s) || state.project?.page === s.id ? '' : 'not linked'),
       s === home() ? h('span') : h('button', {
         class: 'icon-btn', html: ICON.trash,
         title: n.kids ? `Delete it and the ${under(i)} screens under it` : 'Delete the screen',
@@ -1765,6 +1766,17 @@ function layerProps(stage, l) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Screen'),
       choice('Shows', l.what, DEVS.filter(([k]) => k !== 'bat'), (v) => change(() => { l.what = v; }, { structure: true })),
       color('Accent', () => l.color, upd('color'), 'color')));
+  } else if (l.type === 'media') {  // a media player (media.h): its room, the entity, the icon, the palette
+    const entity = () => l.subtitle ?? '';
+    const field = textField('Entity', entity, (v) => change(() => { l.subtitle = v.trim(); }, { structure: true }));
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Player'),
+      words('Room', 'text'), field, iconPicker(() => l.icon, (v) => change(() => { l.icon = v; }))),
+      h('div', { class: 'group' }, h('h3', {}, 'Card'), scale('Size'),
+        slider('Track size', () => l.size, upd('size'), { min: 8, max: 60, unit: 'px', key: 'size' }),
+        slider('Line size', () => l.size2, (v, k) => upd('size2')(Math.round(v), k), { min: 8, max: 60, unit: 'px', key: 'size2' }),
+        color('Accent', () => l.color, upd('color'), 'color'),
+        color('Text', () => l.color2, upd('color2'), 'color2'),
+        color('Card', () => l.color3, upd('color3'), 'color3')));
   } else if (l.type === 'tile') {  // a device of the house (Fluvy's tile): its name, the entity, the icon, the palette
     const entity = () => l.subtitle ?? '';
     const field = textField('Entity', entity, (v) => change(() => { l.subtitle = v.trim(); }, { structure: true }));

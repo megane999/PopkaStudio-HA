@@ -70,7 +70,8 @@
     "wxbuddy",
     "wxpixel",
     "wxweek",
-    "tile"
+    "tile",
+    "media"
   ],
   "screens": [
     "face",

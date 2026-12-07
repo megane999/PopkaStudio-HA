@@ -113,3 +113,135 @@ ha: fan.ac_fan on
 
 Nothing of this runs while a project has no tiles and no broker: the code is in `ha.h`, and without `mqtt_net.h` it says
 `ha: no broker`.
+
+## 5. What this board uses (the house's four breezers, the weather, Sonos)
+
+The GUITION project `projects/home.json` follows six entities:
+
+```
+fan.spalnia_ballu_oneair_asp_100_019e00_fan_019e00     Спальня
+fan.detskaia_ballu_oneair_asp_100_943068_fan_943068    Детская
+fan.zal_ballu_oneair_asp_100_bf4bfc_fan_bf4bfc        Зал
+fan.rabochaia_ballu_oneair_asp_100_bffca8_fan_bffca8  Рабочая
+weather.yandex_pogoda                                   the weather pill (now)
+media_player.kabinet                                    Sonos, the study
+```
+
+The Ballu bridge publishes the fans as `fan` entities with seven speed steps; HA's `percentage` is the usual
+0..100, and `fan.set_percentage` maps it to the bridge's 1..7. The tile's ruler sends the 0..100 value.
+
+### 5a. Without `mqtt_statestream`: the state bridge
+
+If `mqtt_statestream` is not enabled, the same `homeassistant/<domain>/<object>/state` and `…/attributes` topics can
+be published by a small automation. This is the one installed here (`id: popka_panel_states`):
+
+```yaml
+automation:
+  - id: popka_panel_states
+    alias: "Popka panel: states"
+    mode: queued
+    max: 10
+    trigger:
+      - platform: state
+        entity_id:
+          - fan.spalnia_ballu_oneair_asp_100_019e00_fan_019e00
+          - fan.detskaia_ballu_oneair_asp_100_943068_fan_943068
+          - fan.zal_ballu_oneair_asp_100_bf4bfc_fan_bf4bfc
+          - fan.rabochaia_ballu_oneair_asp_100_bffca8_fan_bffca8
+          - weather.yandex_pogoda
+          - media_player.kabinet
+      - platform: time_pattern
+        minutes: "/1"
+    action:
+      - repeat:
+          for_each:
+            - fan.spalnia_ballu_oneair_asp_100_019e00_fan_019e00
+            - fan.detskaia_ballu_oneair_asp_100_943068_fan_943068
+            - fan.zal_ballu_oneair_asp_100_bf4bfc_fan_bf4bfc
+            - fan.rabochaia_ballu_oneair_asp_100_bffca8_fan_bffca8
+            - weather.yandex_pogoda
+            - media_player.kabinet
+          sequence:
+            - service: mqtt.publish
+              data:
+                topic: >-
+                  homeassistant/{{ repeat.item.split('.')[0] }}/{{ repeat.item.split('.')[1] }}/state
+                payload: "{{ states(repeat.item) }}"
+                retain: true
+            - service: mqtt.publish
+              data:
+                topic: >-
+                  homeassistant/{{ repeat.item.split('.')[0] }}/{{ repeat.item.split('.')[1] }}/attributes
+                payload: >-
+                  {% if repeat.item.startswith('weather.') %}
+                  {{ {'temperature': state_attr(repeat.item, 'temperature'),
+                      'humidity': state_attr(repeat.item, 'humidity'),
+                      'pressure': state_attr(repeat.item, 'pressure'),
+                      'friendly_name': state_attr(repeat.item, 'friendly_name')} | to_json }}
+                  {% elif repeat.item.startswith('media_player.') %}
+                  {{ {'media_title': state_attr(repeat.item, 'media_title'),
+                      'media_artist': state_attr(repeat.item, 'media_artist'),
+                      'volume_level': state_attr(repeat.item, 'volume_level'),
+                      'source': state_attr(repeat.item, 'source'),
+                      'friendly_name': state_attr(repeat.item, 'friendly_name')} | to_json }}
+                  {% else %}{{ states[repeat.item].attributes | to_json }}{% endif %}
+                retain: true
+```
+
+The weather entity's attributes contain a datetime that `to_json` cannot serialize; the template above publishes only the
+fields the panel reads. The fan's full attributes are JSON-safe.
+
+### 5b. Commands (fan level, Sonos)
+
+The command automation (`id: popka_panel_commands`) adds the fan percentage and the media player:
+
+```yaml
+automation:
+  - id: popka_panel_commands
+    alias: "Popka panel: commands"
+    mode: queued
+    max: 20
+    trigger:
+      - platform: mqtt
+        topic: "popka/+/+/set"
+    variables:
+      domain: "{{ trigger.topic.split('/')[1] }}"
+      object: "{{ trigger.topic.split('/')[2] }}"
+      target: "{{ domain ~ '.' ~ object }}"
+      payload: "{{ trigger.payload }}"
+    action:
+      - choose:
+          - conditions: "{{ domain == 'fan' and payload == 'ON' }}"
+            sequence: [{ service: fan.turn_on, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'fan' and payload == 'OFF' }}"
+            sequence: [{ service: fan.turn_off, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'fan' and payload | is_number }}"
+            sequence:
+              - service: fan.set_percentage
+                target: { entity_id: "{{ target }}" }
+                data: { percentage: "{{ payload | int }}" }
+          - conditions: "{{ domain == 'light' and payload == 'ON' }}"
+            sequence: [{ service: light.turn_on, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'light' and payload == 'OFF' }}"
+            sequence: [{ service: light.turn_off, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'light' and payload | is_number }}"
+            sequence:
+              - service: light.turn_on
+                target: { entity_id: "{{ target }}" }
+                data: { brightness_pct: "{{ payload | int }}" }
+          - conditions: "{{ domain == 'switch' }}"
+            sequence:
+              - service: "switch.turn_{{ 'on' if payload == 'ON' else 'off' }}"
+                target: { entity_id: "{{ target }}" }
+          - conditions: "{{ domain == 'media_player' and payload == 'PLAYPAUSE' }}"
+            sequence: [{ service: media_player.media_play_pause, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'media_player' and payload == 'NEXT' }}"
+            sequence: [{ service: media_player.media_next_track, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'media_player' and payload == 'PREV' }}"
+            sequence: [{ service: media_player.media_previous_track, target: { entity_id: "{{ target }}" } }]
+          - conditions: "{{ domain == 'media_player' and payload[:4] == 'VOL ' }}"
+            sequence:
+              - service: media_player.volume_set
+                target: { entity_id: "{{ target }}" }
+                data: { volume_level: "{{ (payload.split(' ')[1] | int) / 100 }}" }
+```

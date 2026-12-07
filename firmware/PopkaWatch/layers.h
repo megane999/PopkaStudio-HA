@@ -4,12 +4,10 @@
 // screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.
 #pragma once
 
-#ifndef PAGE_COLOR  // the screen's background (Halo.h: halo_page); PopkaStudio writes the project's into its build
-#define PAGE_COLOR 0x000000
-#endif
-
 #define SCREEN_N 1
+#define PAGE_COLOR 0x000000  // the screen's background (Halo.h: halo_page)
 #define MAIN_SCREEN -1 // the gallery: a swipe up on the face (-1 — none)
+#define PAGE_NEXT -1 // the page after the main: a swipe left on it (-1 — none)
 // The Functions (power.h): Always On when idle, after idle s, the panel in it (of 255); BOOT and PWR: 0 — nothing,
 // 1 — the screen off, 2 — lock (Always On, the touch off; a long press of that button unlocks), 3 — Always On
 #define FN_AOD 0
@@ -34,6 +32,7 @@
 #define FN_POMODORO 0
 #define FN_VACUUM 0
 #define FN_PHONE 0
+#define FN_MEDIA 0
 #define FN_VIDEO 0
 // The Radio (radio.h, radio_net.h): only with its layer — it needs Wi-Fi (on with it) and not Bluetooth
 #define FN_RADIO 0
@@ -57,7 +56,7 @@
 #define FN_PARROT 0
 static const HaloImage *const icons0[4] = {&icons0_partly, &icons0_sun, &icons0_cloud, &icons0_rain};
 // Live (live.h): what this firmware has, for the editor's Live to check its project against
-#define LIVE_SHAPE "c99c4257"
+#define LIVE_SHAPE "ad5de113"
 #define LIVE_MAP "face=date1:0:6145,clock1:1:858e,weather1:2:0fd8"
 
 // Watch face — the home

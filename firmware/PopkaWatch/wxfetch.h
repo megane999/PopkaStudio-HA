@@ -102,7 +102,27 @@ static void wx_poll() {
   if (wx_demo < 0) face_weather_show(true);
 }
 
-#if FN_WIFI
+// Home Assistant's weather entity (ha.h): its number, state and name come here as its state/attributes arrive. The
+// condition words are HA's own (sunny, partlycloudy, cloudy, rainy…), put into the four skies the watch draws.
+static uint8_t wx_ha_kind(const char *st) {
+  if (!strcmp(st, "sunny") || !strcmp(st, "clear-night")) return WX_SUN;
+  if (!strcmp(st, "partlycloudy")) return WX_PARTLY;
+  if (!strcmp(st, "cloudy") || !strcmp(st, "fog") || !strcmp(st, "windy") || !strcmp(st, "windy-variant")) return WX_CLOUD;
+  return WX_RAIN;  // rainy, pouring, lightning, lightning-rainy, snowy, snowy-rainy, hail, exceptional
+}
+
+void wx_ha_got(int16_t now, const char *state, const char *name) {
+  portENTER_CRITICAL(&wx_mux);
+  WxCity &w = wx_got[0];
+  w.now = w.feels = now;
+  w.hi = w.lo = now;  // (an HA weather entity has no high/low in the statestream; the pill only shows now)
+  w.kind = wx_ha_kind(state);
+  if (name && *name) strlcpy(w.name, name, sizeof(w.name));
+  wx_fresh = true;
+  portEXIT_CRITICAL(&wx_mux);
+}
+
+#if FN_WIFI && !WX_FROM_HA
 static void wx_begin() {
   // (every 15 minutes — in Always On too: power.h pw_clock_may; 29 Nov 2026; the station — every 10: it is on USB power)
   halo_clock_online(wx_fetch, HAS_STATION ? 10 * 60 : 15 * 60);

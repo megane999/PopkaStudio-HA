@@ -91,6 +91,9 @@ export const KINDS = {
   tile: { group: 'widget', name: 'Tile', sub: 'A device of the house as a card: a switch, a fan, a light, a cover',
     text: 'AC Fan', subtitle: 'fan.ac_fan', icon: 'fan', size: 20, weight: 700, width: 100, spacing: 0, size2: 16, scale: 1,
     color: '#4F6B4A', color2: '#2B3A28', color3: '#FCFDFB' },
+  media: { group: 'widget', name: 'Media player', sub: 'Sonos: the track, play/pause, next/prev, the volume',
+    text: 'Кабинет', subtitle: 'media_player.kabinet', icon: 'music', size: 34, weight: 660, width: 100, spacing: 0,
+    size2: 22, scale: 1, color: '#7C9A6D', color2: '#FFF8EE', color3: '#26292D' },
   infoline: { group: 'widget', name: 'Info line', sub: 'The weather and the steps in a line', format: 'words', size: 18, weight: 620, width: 100, spacing: 0, color: '#9E9E9E', color3: '#FF8A80' },
   forecast: { group: 'widget', name: 'Forecast', sub: 'The next five hours along the edge', angle: 0, scale: 0.5, radius: 168, size: 15, weight: 700, width: 100, spacing: 0, color: '#FFF8EE', color2: '#5E5F64' },
   dateframe: { group: 'widget', name: 'Date frame', sub: 'The weekday and the date with lines round the clock', gap: 160, size: 15, weight: 650, width: 100, spacing: 4, color: '#9E9E9E', color2: '#3A3B40' },
@@ -363,7 +366,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, tile: 72 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, tile: 72, media: 73 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -700,6 +703,11 @@ export const layerById = (id) => {
 };
 export const selected = () => (state.sel && state.sel.type === 'layer' ? layerById(state.sel.id) : null);
 // The gallery: the screen a swipe up on the face opens (null — none)
+// The screen after the main (project.page): a swipe left on the main opens it (layers.h PAGE_NEXT)
+export const pageScreen = () => {
+  const m = mainScreen(), s = screens().find((q) => q.id === state.project?.page);
+  return s && s !== home() && s !== m ? s : null;
+};
 export const mainScreen = () => {
   const s = screenById(state.project.main);
   return s && s !== home() ? s : null;
@@ -750,7 +758,8 @@ export function wayTo(t) {
 }
 
 // Screens one can get to: what a link opens, and the gallery
-export const linkedScreens = () => [...new Set([...links().map((k) => k.to), ...(mainScreen() ? [mainScreen()] : [])])];
+export const linkedScreens = () => [...new Set([...links().map((k) => k.to), ...(mainScreen() ? [mainScreen()] : []),
+  ...(pageScreen() ? [pageScreen()] : [])])];
 
 // A screen's list: its shown titles and cards, top to bottom (the order of its layers: gallery.h)
 export const listed = (s) => s.layers.filter((l) => LISTED.has(l.type) && !l.hidden);

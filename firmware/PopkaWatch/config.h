@@ -2,7 +2,8 @@
 // The Functions that decide what is built at all (included first): Wi-Fi (HaloClock: the time from the internet,
 // the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.
 #pragma once
-#define FN_WIFI 0
+#define FN_WIFI 1
+#define WX_FROM_HA 0  // 1 — the weather entity in ha.h feeds the pill and the screens
 #define FN_BT 0
 // The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every
 // FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;

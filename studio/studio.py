@@ -127,7 +127,7 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
          "pomodoro": 62, "agent": 63, "morph": 64, "flow": 65, "shift": 66, "fpart": 67, "vacuum": 68,
-         "vpart": 69, "phone": 70, "presence": 71, "tile": 72}
+         "vpart": 69, "phone": 70, "presence": 71, "tile": 72, "media": 73}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -538,6 +538,10 @@ DEFAULTS = {
     # the accent, the ink, the card (tile.h)
     "tile": {"name": "Tile", "text": "AC Fan", "subtitle": "fan.ac_fan", "icon": "fan", "size": 20, "weight": 700,
              "width": 100, "spacing": 0, "size2": 16, "scale": 1, "color": "#4F6B4A", "color2": "#2B3A28", "color3": "#FCFDFB"},
+    # A media player (media.h): the Sonos in the study — the track, play/pause, next/prev, the volume ruler; Fluvy's card
+    "media": {"name": "Media player", "text": "Кабинет", "subtitle": "media_player.kabinet", "icon": "music",
+              "size": 34, "weight": 660, "width": 100, "spacing": 0, "size2": 22, "scale": 1,
+              "color": "#7C9A6D", "color2": "#FFF8EE", "color3": "#26292D"},
 }
 PIXEL_ART = ["parrot"]  # the pixel art layers: what is around the picture (p2), its trail (p3)
 # The gallery's icons: Font Awesome (tools/fonts/fa-solid-900.ttf) at HaloWatch's ic24 size; the first five — the
@@ -663,6 +667,10 @@ SQUARE_APP_FONTS = {
                  "font  gl_pr_t15   GoogleSansFlex.ttf  15  latin \"·\"  @wght=620,wdth=104,ROND=100   # Presence: since, Table's rooms",
                  "font  gl_pr_ic26  fa-solid-900.ttf    26  0xf236 0xe51a 0xf4b8 0xf52b   # Presence: List's icons",
                  "font  gl_pr_ic22  fa-solid-900.ttf    22  0xf236 0xe51a 0xf4b8 0xf52b   # Presence: Rails' and Table's icons"],
+    # A media player (media.h): the track, the artist and state, the room and the volume; play/pause, next/prev
+    "media": ["font  gl_md_n18  GoogleSansFlex.ttf  18  digits latin cyrillic punct \"%\"  @wght=620,ROND=100  +else=Nunito.ttf:700   # Media: the room and the volume",
+              "font  gl_md_ic44  fa-solid-900.ttf    44  0xf04b 0xf04c 0xf051 0xf048 0xf028 0xf027   # Media: play, pause, next, previous, volume",
+              ],
 }
 
 
@@ -925,13 +933,13 @@ RECT_APP_FONTS["radio"] = [
     "font  gl_rr_ic48  fa-solid-900.ttf    48  0xf004 0xf048 0xf051 0xf04b 0xf04d   # Radio: the buttons' icons"]
 RADIO_KINDS, RADIO_ICONS = ("fav", "top", "tag", "cc"), ("heart", "fire", "note", "mic", "globe")
 RADIO_MAX_STATIONS, RADIO_MAX_FOLDERS = 16, 16
-TEXT_LEN = 40  # (engine/studio_api.h has room for 40 bytes)
+TEXT_LEN = 80  # (a tile's or media player's entity id: fan.spalnia_..._fan_019e00 — 80 bytes)
 # The letters each kind needs (halo.conf of HaloWatch)
 CHARS = {"date": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ, "', "clock": 'digits ":-"', "weather": 'digits "°-"',
          "arc": 'digits ":-"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
          "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
          "curve": 'digits latin punct', "weekarc": '"MTWFS"', "infoline": 'digits latin punct',
-         "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin cyrillic punct'}
+         "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin cyrillic punct', "media": 'digits latin cyrillic punct'}
 # The Radio's parts: names and songs from anywhere in the world (Cyrillic — Nunito's: RADIO_WORDS), the button's word
 CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong": f"digits {RADIO_LETTERS}",
               "rbtn": "digits latin punct"})
@@ -1314,7 +1322,8 @@ def clean_weather(project):
         if -90 <= lat <= 90 and -180 <= lon <= 180:
             cities.append({"name": ascii_name(c.get("name")) or "City", "where": str(c.get("where") or "")[:80],
                            "lat": round(lat, 4), "lon": round(lon, 4)})
-    return {"cities": cities[:WX_MAX] or [dict(CITY)], "units": "F" if raw.get("units") == "F" else "C"}
+    return {"cities": cities[:WX_MAX] or [dict(CITY)], "units": "F" if raw.get("units") == "F" else "C",
+            "from": "ha" if raw.get("from") == "ha" else "open", "entity": str(raw.get("entity") or "")[:80]}
 
 
 def ascii_name(name):
@@ -2039,6 +2048,14 @@ def main_index(project, screens):
     return ids.index(main) if main in ids[1:] else -1
 
 
+def page_index(project, screens):
+    """The screen a swipe left on the main opens (the next page of the house): its index, -1 — none."""
+    ids = [scr["id"] for scr in screens]
+    main = main_index(project, screens)
+    page = project.get("page")
+    return ids.index(page) if page in ids[1:] and ids.index(page) != main else -1
+
+
 def main_side(project):
     """The project's swipes sideways ("swipe": "side"): the gallery by a swipe to the left on the home screen, back — to
     the right from the left edge (halo_nav_side). No "swipe" or "up" — up, as before."""
@@ -2082,13 +2099,14 @@ def font_spec(layer, rect=False):
     else:
         size, weight, width = layer["size"], layer["weight"], layer["width"]
     axes = f"wght={weight}" + (f",wdth={width}" if width != 100 else "") + ",ROND=100"
-    return f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}" + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind == "tile" else "")
+    return f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}" + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind in ("tile", "media") else "")
 
 
 def font2_spec(layer, rect=False):
     """A layer's second font (the Steps pill's shoe) as a halo.conf line without the name; None — it has none."""
-    if layer["type"] == "tile":  # the state line under the name ("On · 70 %")
-        return f"GoogleSansFlex.ttf  {layer['size2']}  digits latin punct  @wght=620,wdth=104,ROND=100"
+    if layer["type"] in ("tile", "media"):  # the state line under the name ("On · 70 %"), a player's artist/state
+        return (f"GoogleSansFlex.ttf  {layer['size2']}  digits latin cyrillic punct  @wght=620,wdth=104,ROND=100"
+                + ("  +else=Nunito.ttf:700" if layer["type"] == "media" else ""))
     if layer["type"] == "sclock":
         return sc_font(layer, 1, rect)
     if layer["type"] == "vpart":  # (a room's area)
@@ -2249,7 +2267,7 @@ def cached(key, make):
 
 
 # ---------- A layer's numbers on the board: what Load writes into layers.h and Live sends (live.h) ----------
-C3_KINDS = ("vacuum", "vpart", "steps", "weekarc", "dotclock", "infoline", "tile", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
+C3_KINDS = ("vacuum", "vpart", "steps", "weekarc", "dotclock", "infoline", "tile", "media", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
 
 
 def layer_numbers(layer):
@@ -2390,13 +2408,15 @@ def write_sketch(project, folder, meta=None):
                     blocks.get("info", 1) if layer["part"] in ("title", "sub", "stats") else 1)
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
+    page = page_index(project, screens)
+    wx = clean_weather(project)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
         for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "phone.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h", "ha.h", "tile.h"):
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h", "ha.h", "tile.h", "media.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -2471,7 +2491,8 @@ def write_sketch(project, folder, meta=None):
          "// screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.",
          "#pragma once", "", f"#define SCREEN_N {len(screens)}",
          f"#define PAGE_COLOR 0x{clean_bg(project.get('bg')):06X}  // the screen's background (Halo.h: halo_page)",
-         f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)"]
+         f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)",
+        f"#define PAGE_NEXT {page} // the page after the main: a swipe left on it (-1 — none)"]
     if main_side(project):  # (only then: a project without it builds the same sketch)
         h.append("#define MAIN_SIDE 1 // the swipes sideways: the gallery to the left, back from the left edge")
     fn = clean_functions(project)
@@ -2546,6 +2567,8 @@ def write_sketch(project, folder, meta=None):
            "// The Functions that decide what is built at all (included first): Wi-Fi (HaloClock: the time from the internet,",
            "// the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.",
            "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
+           f"#define WX_FROM_HA {1 if wx.get('from') == 'ha' else 0}  // 1 — the weather entity in ha.h feeds the pill and the screens",
+           f"#define FN_MEDIA {1 if any(layer['type'] == 'media' for layer in all_layers) else 0}",
            f"#define FN_BT {1 if fn['bt']['on'] and not radio and not mq and not (wxble or station) else 0}",
            "// The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every",
            "// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;",
@@ -2595,8 +2618,11 @@ def write_sketch(project, folder, meta=None):
     # The Home Assistant broker: only into the build copy, like Wi-Fi's password (ha.h reads it)
     mnet = os.path.join(folder, "mqtt_net.h")
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE) and mq:
-        ents = ",".join(dict.fromkeys([str(e) for e in (mq.get("entities") or []) if str(e).strip()] +
-                                      [layer.get("subtitle", "") for layer in tiles_on if layer.get("subtitle")]))
+        ents = ",".join(dict.fromkeys(
+            [str(e) for e in (mq.get("entities") or []) if str(e).strip()] +
+            ([wx["entity"]] if wx.get("from") == "ha" and wx.get("entity") else []) +
+            [layer.get("subtitle", "") for layer in all_layers
+             if layer["type"] in ("tile", "media") and layer.get("subtitle")]))
         with open(os.open(mnet, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             f.write("// The Home Assistant broker, set in PopkaStudio (secrets/mqtt.json) — written for this build only.\n"
                     "#pragma once\n"
@@ -2641,6 +2667,11 @@ def write_sketch(project, folder, meta=None):
                                         for v in (layer.get("text"), layer.get("subtitle"), icon or None))
                 if kind == "devcard" or (kind == "card" and (n["p2"] or n["p3"])):  # (what it shows: p2 — a rectangle's live card; p3 — the look)
                     text += f", 0x000000, nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
+            elif kind == "media":  # (a media player: its room, the entity, the icon; the second font — the artist/state)
+                icon = chr(ICONS[layer["icon"]]) if layer.get("icon") in ICONS else ""
+                f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
+                text = (f", {c_string(layer.get('text') or '')}, {c_string(layer.get('subtitle') or '')}, "
+                        f"{c_string(icon) if icon else 'nullptr'}, 0x{n['c3']:06X}, {f2}, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "tile":  # (a tile: its name, the entity it follows, its icon; the second font — the state line)
                 icon = chr(ICONS[layer["icon"]]) if layer.get("icon") in ICONS else ""
                 f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"

@@ -114,7 +114,8 @@ enum : uint8_t {
                 // its colors and font — the screen's Vacuum draws it (vacuum.h VP_*); itself it draws nothing
   FL_PHONE,     // Phone: pairing with the phone app, a screen of its own (settings.h, phone.h; only with System → App)
   FL_PRESENCE,  // who is home: two people, Bedroom / Kitchen / Living room / Away, a look of three (presence.h; the square)
-  FL_TILE       // a device of the house as a card: Fluvy's tile (tile.h)
+  FL_TILE,      // a device of the house as a card: Fluvy's tile (tile.h)
+  FL_MEDIA      // a media player: Sonos in the study (media.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -145,6 +146,12 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #define HAS_PRESENCE 1
 #else
 #define HAS_PRESENCE 0
+#endif
+// The media player (media.h): in a firmware whose project has it, and always in the editor's page
+#if defined(__EMSCRIPTEN__) || (defined(FN_MEDIA) && FN_MEDIA)
+#define HAS_MEDIA 1
+#else
+#define HAS_MEDIA 0
 #endif
 // Dot morph (morph.h): in a firmware whose project has it (FN_MORPH, config.h), always in the editor's page
 #if defined(__EMSCRIPTEN__) || (defined(FN_MORPH) && FN_MORPH)
@@ -358,7 +365,7 @@ static float face_base_x(const FaceLayer &) {
   return CX;
 }
 static float face_base_y(const FaceLayer &L) {
-  if (L.kind == FL_TILE) return CY;  // (a tile: the middle of the screen, moved by dx, dy)
+  if (L.kind == FL_TILE || L.kind == FL_MEDIA) return CY;  // (a tile / a media card: the middle, moved by dx, dy)
   return L.kind == FL_DATE ? FACE_DATE_Y : L.kind == FL_CLOCK ? FACE_TIME_Y : PILL_Y;  // (steps — where the pill is)
 }
 #else
@@ -402,7 +409,7 @@ static float face_base_x(const FaceLayer &L) {
   return L.kind == FL_TILE ? CX : L.kind == FL_DATE ? RH_MARGIN : L.kind == FL_WEATHER ? W - RH_MARGIN : CX;
 }
 static float face_base_y(const FaceLayer &L) {
-  if (L.kind == FL_TILE) return CY;  // (a tile: the middle of the screen, moved by dx, dy)
+  if (L.kind == FL_TILE || L.kind == FL_MEDIA) return CY;  // (a tile / a media card: the middle, moved by dx, dy)
   return L.kind == FL_CLOCK ? RH_CLOCK_Y : RH_LINE_Y;
 }
 #endif
@@ -464,6 +471,9 @@ static void box_add(float *box, const HaloItem &it) {
 static int screen_pages(const FaceScreen &S);  // (how many pages it swipes through: the dots)
 #include "gallery.h"   // the gallery's layers
 #include "tile.h"      // the house's tiles (Fluvy's cards) — after the gallery: the icon font is its
+#if HAS_MEDIA
+#include "media.h"     // the media player (Fluvy's card) — the tile's helpers and its finger
+#endif
 #include "wxscreen.h"  // the Weather screen's layers
 #include "settings.h"  // Display and Battery (HaloWatch's Settings sections)
 #if !HAS_RADIO  // (the Radio's main screen's parts: radio.h, in a firmware with the Radio)
@@ -629,6 +639,7 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
   if (fl_gallery(L.kind)) return gal_layer_build(S, i);
   if (fl_wx(L.kind)) return wx_layer_build(S, i);
+  if (L.kind == FL_MEDIA) return;  // (the media card: its run is set by media_layout)
   if (fl_section(L.kind)) return;  // (settings.h: one of a kind)
   if (fl_rpart(L.kind)) {
 #if HAS_RADIO
@@ -781,6 +792,9 @@ static void face_build() {
 static void face_tick(float dt) {
   static uint32_t checked;
   tile_tick(dt);  // the tiles' springs (and the broker's word, in tile_draw)
+#if HAS_MEDIA
+  media_tick(dt);  // the media card's springs
+#endif
 #if HAS_MORPH
   if (face_scr_n > 0) mo_face_input(face_scr[0]);  // (Dot watch face: its swipes before Halo's navigation takes them)
 #endif
@@ -895,6 +909,12 @@ static void screen_layout(int s, const HaloView &v) {
       tile_layout(S, i, L.hidden ? 0 : 1, v);
       continue;
     }
+#if HAS_MEDIA
+    if (L.kind == FL_MEDIA) {  // (the media card: as the tile, its own picture)
+      media_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
     if (fl_section(L.kind)) {
 #ifndef HALO_ROUND
       if (L.kind == FL_DISPLAY) dp_link = &L;
@@ -1096,6 +1116,12 @@ static void screen_draw(int s) {
       if (!L.hidden) tile_draw(L, face_base_x(L) + L.dx, face_base_y(L) + L.dy, i, 1);
       continue;
     }
+#if HAS_MEDIA
+    if (L.kind == FL_MEDIA) {  // (the media card: one picture)
+      if (!L.hidden) media_draw(L, face_base_x(L) + L.dx, face_base_y(L) + L.dy, i, 1);
+      continue;
+    }
+#endif
 #if HAS_SHADE
     if (L.kind == FL_SHADE) continue;
 #endif
@@ -1226,10 +1252,16 @@ static void screen_enter(int s) {
   dv_enter(S);
   if (screen_steps(S)) ss_enter();
 }
+static bool page_touch(const FaceScreen &S);  // (the main's swipe left — the next page)
 // Still and on top: paging, if it has pages; the list, if it has one (depth — in lib/Halo's stack, -1 — over the face)
 static void screen_update(int s, float dt, int depth) {
   if (s < 0 || s >= face_scr_n) return;
   FaceScreen &S = face_scr[s];
+  if (tile_touch(S)) return;  // (a tile took the finger: a switch, a level)
+#if HAS_MEDIA
+  if (media_touch(S)) return;  // (the media card's buttons and ruler)
+#endif
+  if (depth == 0 && page_touch(S)) return;  // (a swipe left on the main — the next page)
   if (screen_paged(S) || screen_pages(S) > 1) wx_pager_update(S, dt, screen_pages(S));
   gal_update(S, dt, depth);
   settings_update(S, dt);
@@ -1343,6 +1375,24 @@ template <int D> static void lv_enter() { level_enter(D); }
 template <int D> static void lv_update(float dt) { level_update(D, dt); }
 template <int D> static void lv_layout(const HaloView &v) { level_layout(D, v); }
 template <int D> static void lv_draw() { level_draw(D); }
+// A swipe left on the main opens the screen after it (layers.h PAGE_NEXT): the pages of the house, one swipe each.
+// Back is lib/Halo's own: a swipe right from the left edge (the main), then to the face.
+static HaloScreen level(int d, uint8_t home);
+static bool page_touch(const FaceScreen &) {
+#ifndef PAGE_NEXT
+#define PAGE_NEXT -1
+#endif
+  if (PAGE_NEXT < 0 || PAGE_NEXT >= face_scr_n) return false;
+  const HaloFinger &f = halo_finger;
+  if (f.owner || !f.released || !f.horiz || f.x > f.x0 - 60) return false;  // (only a left swipe)
+  const int d = halo_nav_depth();
+  if (d + 1 >= NAV_LEVELS) return false;
+  nav_scr[d + 1] = PAGE_NEXT;
+  nav_stub[d + 1] = face_scr[PAGE_NEXT].name;
+  halo_nav_open(level(d + 1, HALO_HOME_BOTH));
+  return true;
+}
+
 static HaloScreen level(int d, uint8_t home) {
   static const HaloScreen L[NAV_LEVELS] = {
       {lv_enter<0>, lv_update<0>, lv_layout<0>, lv_draw<0>}, {lv_enter<1>, lv_update<1>, lv_layout<1>, lv_draw<1>},
