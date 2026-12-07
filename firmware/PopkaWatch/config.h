@@ -4,6 +4,7 @@
 #pragma once
 #define FN_WIFI 1
 #define WX_FROM_HA 0  // 1 — the weather entity in ha.h feeds the pill and the screens
+#define FN_MEDIA 0
 #define FN_BT 0
 // The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every
 // FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;

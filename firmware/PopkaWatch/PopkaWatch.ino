@@ -106,6 +106,9 @@ void setup() {
   halo_nav_side(true);  // (layers.h: the project's swipes sideways — the gallery to the left, back from the left edge)
 #endif
   halo_nav_face(FACE);  // the home: the board starts on it
+#if START_MAIN && MAIN_SCREEN >= 0
+  halo_nav_main_now();  // (the project lives on its main: the face is only the screensaver — layers.h START_MAIN)
+#endif
   HaloConfig cfg;
   cfg.name = "PopkaWatch";
   settings_load();  // Display's saved brightness, the battery's history (flash)

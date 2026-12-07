@@ -63,9 +63,9 @@ static inline float fsc(float v) {
 #define ST_PAD 30.0f                 // the number to the pill's right end
 #define ST_ICON "\uf54b"             // Font Awesome's shoe-prints
 
-static const char *const WEEKDAY[7] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
-static const char *const MONTH[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-                                      "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+static const char *const WEEKDAY[7] = {"ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"};
+static const char *const MONTH[12] = {"ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
+                                      "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"};
 
 // ---------- Layers and screens ----------
 enum : uint8_t {
@@ -820,13 +820,9 @@ static void face_tick(float dt) {
       snprintf(fc_time, sizeof(fc_time), "%02d:%02d", fc_shown_hour(fc_hour), fc_min);
       face_set_all(FL_CLOCK, fc_time, !fc_still);
     }
-    if (t.tm_yday != fc_yday) {  // "THU, 29 OCT" — the mockup's format
+    if (t.tm_yday != fc_yday) {  // "СБ, 5 ДЕК" — the mockup's format, in Russian on every board
       fc_yday = t.tm_yday;
-#ifdef HALO_ROUND
       snprintf(fc_date, sizeof(fc_date), "%s, %d %s", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon]);
-#else
-      snprintf(fc_date, sizeof(fc_date), "%s, %s %d", WEEKDAY[t.tm_wday], MONTH[t.tm_mon], t.tm_mday);
-#endif
       face_set_all(FL_DATE, fc_date, !fc_still);
     }
   }

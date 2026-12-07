@@ -9,10 +9,17 @@
 //
 // The touch is the tile's too: a tap on a button, a drag on the ruler; a sideways drag anywhere else is the page's (the
 // navigation), so the card does not swallow the swipe back.
+//
+// The look "line" (FD.p3 = MD_LINE): the track and the artist alone, in two lines, with no card, no buttons and no
+// touch — the screensaver's now-playing under the clock. An empty title draws nothing at all.
 #pragma once
 
 #define MD_MAX 8       // (one per layer index of a screen)
 #define MD_K 440.0f    // the card at k = 1: 440 × 440 on a 480 × 480 board (20 px in)
+#define MD_LINE_W 380.0f  // the two lines under the clock at k = 1: the track and the artist, no card
+#define MD_LINE_H 72.0f
+#define MD_CARD 0      // L.p3: the full card (the play/pause, next/prev, the volume ruler)
+#define MD_LINE 1      // L.p3: the two lines of what plays (the screensaver's, no buttons, no touch)
 #define MD_TOUCH 1
 
 extern const HaloFont gl_md_n18, gl_md_ic44;
@@ -37,6 +44,12 @@ static HaloSpringK md_kfast, md_kslow;
 static void md_init(MdRun &r) {
   r.ready = true, r.vol = 40, r.playing = false;
   r.title[0] = r.artist[0] = r.state[0] = 0;
+#ifndef TILE_HA  // (the editor's page: no broker — a demo track, as the tiles' demo numbers)
+  strlcpy(r.title, "Bang Bang", sizeof(r.title));
+  strlcpy(r.artist, "Pete Cannon", sizeof(r.artist));
+  strlcpy(r.state, "playing", sizeof(r.state));
+  r.playing = true;
+#endif
   r.v = HaloView{};
   halo_spring_set(r.p_vol, 40);
   halo_spring_set(r.p_press, 0);
@@ -48,6 +61,16 @@ static void md_init(MdRun &r) {
 static void md_box(float k, float x, float y, float &x0, float &y0, float &x1, float &y1) {
   const float h = MD_K * k / 2;
   x0 = x - h, y0 = y - h, x1 = x + h, y1 = y + h;
+}
+
+static void md_line_box(float k, float x, float y, float &x0, float &y0, float &x1, float &y1) {
+  const float w = MD_LINE_W * k / 2, h = MD_LINE_H * k / 2;
+  x0 = x - w, y0 = y - h, x1 = x + w, y1 = y + h;
+}
+
+static void md_bounds(const FaceLayer &L, float k, float x, float y, float &x0, float &y0, float &x1, float &y1) {
+  if (L.p3 > 0.5f) md_line_box(k, x, y, x0, y0, x1, y1);
+  else md_box(k, x, y, x0, y0, x1, y1);
 }
 
 // ---------- The broker's word ----------
@@ -76,6 +99,17 @@ static void md_read(const FaceLayer &L, MdRun &r, int i) {
 #endif
 }
 
+// The state word in Russian (HA publishes "playing", "paused", "idle"…)
+static const char *md_state_ru(const char *s) {
+  if (!strcmp(s, "playing")) return "Играет";
+  if (!strcmp(s, "paused")) return "Пауза";
+  if (!strcmp(s, "idle")) return "Ожидание";
+  if (!strcmp(s, "off")) return "Выкл";
+  if (!strcmp(s, "on")) return "Вкл";
+  if (!strcmp(s, "unavailable")) return "Нет связи";
+  return s;
+}
+
 // ---------- The finger ----------
 static void md_send(const FaceLayer &L, int part, int vol) {
   if (md_finger >= 0) md_run[md_finger].hold = halo_ms() + 700;
@@ -102,7 +136,7 @@ static bool media_touch(const FaceScreen &S) {
     if (f.owner) return false;
     for (int i = S.n - 1; i >= 0; i--) {
       const FaceLayer &L = S.layers[i];
-      if (L.kind != FL_MEDIA || L.hidden) continue;
+      if (L.kind != FL_MEDIA || L.hidden || L.p3 > 0.5f) continue;  // (the lines under the clock take no finger)
       float x0, y0, x1, y1;
       md_box(L.k, face_base_x(L) + L.dx, face_base_y(L) + L.dy, x0, y0, x1, y1);
       if (f.x < x0 || f.x > x1 || f.y < y0 || f.y > y1) continue;
@@ -121,8 +155,8 @@ static bool media_touch(const FaceScreen &S) {
   MdRun &r = md_run[md_finger];
   if (!r.ready) md_init(r);
   float x0, y0, x1, y1;
-  md_box(L.k, face_base_x(L) + L.dx, face_base_y(L) + L.dy, x0, y0, x1, y1);
-  const float s = (x1 - x0) / MD_K;
+  md_bounds(L, L.k, face_base_x(L) + L.dx, face_base_y(L) + L.dy, x0, y0, x1, y1);
+  const float s = (x1 - x0) / (L.p3 > 0.5f ? MD_LINE_W : MD_K);
   if (f.drag_start) {
     if (md_part == 4) {
       if (!halo_finger_claim(&md_run[md_finger])) return (md_finger = -1), false;
@@ -177,7 +211,7 @@ static void media_layout(const FaceScreen &S, int i, float a, const HaloView &v)
   const float x = face_base_x(L) + L.dx, y = face_base_y(L) + L.dy;
   R.ax = x, R.ay = y;
   float x0, y0, x1, y1;
-  md_box(L.k, x, y, x0, y0, x1, y1);
+  md_bounds(L, L.k, x, y, x0, y0, x1, y1);
   const float nx0 = halo_view_x(v, x0), ny0 = halo_view_y(v, y0);
   const float nx1 = halo_view_x(v, x1), ny1 = halo_view_y(v, y1);
   const float va = v.a * a;
@@ -200,8 +234,25 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
   if (alpha <= 0.01f) return;
   const float vx = halo_view_x(r.v, x), vy = halo_view_y(r.v, y);
   float x0, y0, x1, y1;
-  md_box(k, vx, vy, x0, y0, x1, y1);
-  const float w = x1 - x0, h = y1 - y0, s = w / MD_K;
+  md_bounds(L, k, vx, vy, x0, y0, x1, y1);
+  const float w = x1 - x0, h = y1 - y0;
+  if (L.p3 > 0.5f) {  // the two lines under the clock: the track, then the artist; nothing at all if no track
+    if (!r.title[0]) return;
+    const float vs = r.v.s, mid = (x0 + x1) / 2, maxw = w - 12 * vs;
+    const float s1 = L.font ? L.font->size : 0, s2 = L.font2 ? L.font2->size : 0;
+    float top = y0 + (h - (s1 + 6 + s2) * vs) / 2;
+    if (top < y0 + 2 * vs) top = y0 + 2 * vs;
+    if (L.font) {
+      float tw = halo_text_width(*L.font, r.title) * vs, ts = tw > maxw ? maxw / tw : 1;
+      halo_text(*L.font, r.title, mid, top, L.color, alpha, 1, vs * ts);
+    }
+    if (L.font2 && r.artist[0]) {
+      float tw = halo_text_width(*L.font2, r.artist) * vs, ts = tw > maxw ? maxw / tw : 1;
+      halo_text(*L.font2, r.artist, mid, top + (s1 + 6) * vs, L.color2, alpha, 1, vs * ts);
+    }
+    return;
+  }
+  const float s = w / MD_K;
   const uint32_t card = tl_565(L.color3), ink = tl_565(L.color2), accent = tl_565(L.color);
   const uint32_t dim = tl_565(tl_mix(card, ink, 0.42f)), edge = tl_565(tl_mix(card, 0x000000, 0.10f));
   const uint32_t fill = tl_565(tl_fill(card, accent));
@@ -211,9 +262,9 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
 
   // The room and the state
   if (L.text) halo_text(gl_md_n18, L.text, x0 + 26 * s, y0 + 22 * s, dim, alpha, 0, r.v.s);
-  if (r.state[0] && L.font2) halo_text(*L.font2, r.state, x1 - 26 * s, y0 + 22 * s, dim, alpha, 2, r.v.s);
+  if (r.state[0] && L.font2) halo_text(*L.font2, md_state_ru(r.state), x1 - 26 * s, y0 + 22 * s, dim, alpha, 2, r.v.s);
   // The track and the artist
-  if (L.font) halo_text(*L.font, r.title[0] ? r.title : "Nothing playing", x0 + 26 * s, y0 + 58 * s, ink, alpha, 0, r.v.s);
+  if (L.font) halo_text(*L.font, r.title[0] ? r.title : "Ничего не играет", x0 + 26 * s, y0 + 58 * s, ink, alpha, 0, r.v.s);
   if (L.font2) halo_text(*L.font2, r.artist[0] ? r.artist : "", x0 + 26 * s, y0 + 98 * s, dim, alpha, 0, r.v.s);
 
   // The buttons: previous, play/pause, next
@@ -229,7 +280,7 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
   // The volume: the tile's ruler, the hand at the level
   const float r0 = x0 + 28 * s, r1 = x1 - 28 * s, ry = y1 - 38 * s, span = r1 - r0, step = span / 12;
   const float at = r0 + span * r.p_vol.x / 100;
-  halo_text(gl_md_n18, "VOL", r0, y1 - 70 * s, dim, alpha, 0, r.v.s);
+  halo_text(gl_md_n18, "Громкость", r0, y1 - 70 * s, dim, alpha, 0, r.v.s);
   char pc[8];
   snprintf(pc, sizeof(pc), "%d%%", (int)(r.p_vol.x + 0.5f));
   halo_text(gl_md_n18, pc, r1, y1 - 70 * s, dim, alpha, 2, r.v.s);

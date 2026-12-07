@@ -220,6 +220,10 @@ LOOKS["presence"] = PRESENCE_LOOKS
 # Vacuum's looks (vacuum.h VC_LOOK_*; web/mockups/watch206-vacuum2.html 6A and 9A, picked 30 Nov 2026): p2, its index
 VACUUM_LOOKS = ("popka", "pages")
 LOOKS["vacuum"] = VACUUM_LOOKS
+# A media player's looks (media.h MD_CARD, MD_LINE): p3, its index — the full card; or the two lines of what plays
+# (the track and the artist under the clock, no buttons) — the screensaver's own
+MEDIA_LOOKS = ("card", "line")
+LOOKS["media"] = MEDIA_LOOKS
 # Vacuum's parts (kind "vpart", vacuum.h VP_* — the same order; state.js VACUUM_PARTS; 1 Dec 2026, the user's word): each
 # element of Pages' three pages a layer of its own — dragged, sized, its colors; a text's font its size × the scale.
 # (name, page, its font: size, weight, the letters — None: no text; the second font: size — the rooms' area)
@@ -538,8 +542,9 @@ DEFAULTS = {
     # the accent, the ink, the card (tile.h)
     "tile": {"name": "Tile", "text": "AC Fan", "subtitle": "fan.ac_fan", "icon": "fan", "size": 20, "weight": 700,
              "width": 100, "spacing": 0, "size2": 16, "scale": 1, "color": "#4F6B4A", "color2": "#2B3A28", "color3": "#FCFDFB"},
-    # A media player (media.h): the Sonos in the study — the track, play/pause, next/prev, the volume ruler; Fluvy's card
-    "media": {"name": "Media player", "text": "Кабинет", "subtitle": "media_player.kabinet", "icon": "music",
+    # A media player (media.h): the Sonos in the study — the track, play/pause, next/prev, the volume ruler; Fluvy's card.
+    # Its look "line" — the track and the artist alone, under the clock on the screensaver
+    "media": {"name": "Media player", "look": "card", "text": "Кабинет", "subtitle": "media_player.kabinet", "icon": "music",
               "size": 34, "weight": 660, "width": 100, "spacing": 0, "size2": 22, "scale": 1,
               "color": "#7C9A6D", "color2": "#FFF8EE", "color3": "#26292D"},
 }
@@ -935,10 +940,10 @@ RADIO_KINDS, RADIO_ICONS = ("fav", "top", "tag", "cc"), ("heart", "fire", "note"
 RADIO_MAX_STATIONS, RADIO_MAX_FOLDERS = 16, 16
 TEXT_LEN = 80  # (a tile's or media player's entity id: fan.spalnia_..._fan_019e00 — 80 bytes)
 # The letters each kind needs (halo.conf of HaloWatch)
-CHARS = {"date": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ, "', "clock": 'digits ":-"', "weather": 'digits "°-"',
+CHARS = {"date": 'digits latin cyrillic punct', "clock": 'digits ":-"', "weather": 'digits "°-"',
          "arc": 'digits ":-"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
          "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
-         "curve": 'digits latin punct', "weekarc": '"MTWFS"', "infoline": 'digits latin punct',
+         "curve": 'digits latin cyrillic punct', "weekarc": '"MTWFS"', "infoline": 'digits latin cyrillic punct',
          "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin cyrillic punct', "media": 'digits latin cyrillic punct'}
 # The Radio's parts: names and songs from anywhere in the world (Cyrillic — Nunito's: RADIO_WORDS), the button's word
 CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong": f"digits {RADIO_LETTERS}",
@@ -948,7 +953,7 @@ CHARS.update({"wxdigits": 'digits "°-"', "wxcurve": 'digits "°-"', "wxbaro": '
               "wxwear": '"ABCDEFGHIJKLMNOPQRSTUVWXYZ "', "wxbuddy": 'digits "°-"', "wxpixel": '"ACDILNOPRSTUWY "',
               "wxweek": 'digits "°-"'})
 WXW_SMALL = {"wxdigits": "digits latin punct", "wxcurve": "digits latin", "wxbaro": 'digits "°-hPa "',
-             "wxwear": "digits latin punct", "wxbuddy": '"z"', "wxweek": "latin punct"}
+             "wxwear": "digits latin punct", "wxbuddy": '"z"', "wxweek": "latin cyrillic punct"}
 RADIO_WORDS = ("rname", "rsong")
 # On a rectangle two kinds say more (wxscreen_rect.h): the sky in words beside the high/low, "Now" and "2 PM" under the chart
 CHARS_RECT = {**CHARS, "wxhilo": 'latin "°"', "hourly": 'digits "NowAPM :"'}
@@ -2099,14 +2104,14 @@ def font_spec(layer, rect=False):
     else:
         size, weight, width = layer["size"], layer["weight"], layer["width"]
     axes = f"wght={weight}" + (f",wdth={width}" if width != 100 else "") + ",ROND=100"
-    return f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}" + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind in ("tile", "media") else "")
+    return (f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}"
+            + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind in ("date", "curve", "infoline", "tile", "media", "wxweek") else ""))
 
 
 def font2_spec(layer, rect=False):
     """A layer's second font (the Steps pill's shoe) as a halo.conf line without the name; None — it has none."""
-    if layer["type"] in ("tile", "media"):  # the state line under the name ("On · 70 %"), a player's artist/state
-        return (f"GoogleSansFlex.ttf  {layer['size2']}  digits latin cyrillic punct  @wght=620,wdth=104,ROND=100"
-                + ("  +else=Nunito.ttf:700" if layer["type"] == "media" else ""))
+    if layer["type"] in ("tile", "media"):  # the state line under the name ("Вкл · 70 %"), a player's artist/state
+        return f"GoogleSansFlex.ttf  {layer['size2']}  digits latin cyrillic punct  @wght=620,wdth=104,ROND=100  +else=Nunito.ttf:700"
     if layer["type"] == "sclock":
         return sc_font(layer, 1, rect)
     if layer["type"] == "vpart":  # (a room's area)
@@ -2128,8 +2133,9 @@ def font2_spec(layer, rect=False):
         return f"fa-solid-900.ttf  {int(layer['size'] * 0.95 + 0.5)}  0xf0d8 0xf0d7"
     if layer["type"] == "infoline" and layer.get("format") == "icons":  # (the shoe in the line)
         return f"fa-solid-900.ttf  {int(layer['size'] * 0.95 + 0.5)}  0x{STEPS_ICON[1]:04x}"
-    if layer["type"] in WXW_SMALL:  # (the weather widgets' small words)
-        return f"GoogleSansFlex.ttf  {layer['size2']}  {WXW_SMALL[layer['type']]}  @wght=620,wdth=104,ROND=100"
+    if layer["type"] in WXW_SMALL:  # (the weather widgets' small words; the week's days — Nunito's Cyrillic)
+        return (f"GoogleSansFlex.ttf  {layer['size2']}  {WXW_SMALL[layer['type']]}  @wght=620,wdth=104,ROND=100"
+                + ("  +else=Nunito.ttf:700" if layer["type"] == "wxweek" else ""))
     if layer["type"] == "rname":  # (a long name: three lines, smaller — as 32 px is to 52)
         small = dict(layer, size=max(8, round(layer["size"] * 32 / 52)))
         return font_spec(small, rect)
@@ -2294,6 +2300,8 @@ def layer_numbers(layer):
         p2, p3 = SPARKLES[layer["sparkles"]], layer.get("rainbow", 1)
     elif kind in ("devcard", "device"):  # About: what it shows
         p2 = DEVS.index(layer["what"])
+    elif kind == "media":  # a player's look (media.h): the card, or the two lines under the clock
+        p3 = MEDIA_LOOKS.index(layer.get("look", "card")) if layer.get("look", "card") in MEDIA_LOOKS else 0
     elif kind == "shade":  # the quick settings panel: its look (the accent — color)
         p2 = SHADE_LOOKS.index(layer["look"])
     elif kind == "sclock":  # a clock of sclock.h: its look
@@ -2372,7 +2380,8 @@ def live_shape(project, screens):
     """What only a Load brings for the whole watch: the screens and their order, the gallery, the Functions, the clock,
     the cities — 8 hex digits (LIVE_SHAPE)."""
     side = [1] if main_side(project) else []  # (only when sideways: a project without it keeps the number it had)
-    return live_hash([[scr["id"] for scr in screens], main_index(project, screens), clean_functions(project),
+    return live_hash([[scr["id"] for scr in screens], main_index(project, screens), page_index(project, screens),
+                      project.get("start") == "main", clean_functions(project),
                       clean_time(project), clean_weather(project)] + side, 8)
 
 
@@ -2492,7 +2501,8 @@ def write_sketch(project, folder, meta=None):
          "#pragma once", "", f"#define SCREEN_N {len(screens)}",
          f"#define PAGE_COLOR 0x{clean_bg(project.get('bg')):06X}  // the screen's background (Halo.h: halo_page)",
          f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)",
-        f"#define PAGE_NEXT {page} // the page after the main: a swipe left on it (-1 — none)"]
+        f"#define PAGE_NEXT {page} // the page after the main: a swipe left on it (-1 — none)",
+        f"#define START_MAIN {1 if project.get('start') == 'main' and main >= 0 else 0} // the panel starts on the main, and the face is only its screensaver"]
     if main_side(project):  # (only then: a project without it builds the same sketch)
         h.append("#define MAIN_SIDE 1 // the swipes sideways: the gallery to the left, back from the left edge")
     fn = clean_functions(project)

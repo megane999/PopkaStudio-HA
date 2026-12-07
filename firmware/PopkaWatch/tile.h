@@ -278,8 +278,8 @@ static void tile_draw(const FaceLayer &L, float x, float y, int i, float alpha) 
   if (L.font) halo_text(*L.font, L.text ? L.text : "", x0 + 20 * sc, y0 + 96 * sc, ink, alpha, 0, r.v.s);
   char line[24];
   const int pct = (int)(r.p_pct.x + 0.5f);
-  if (r.p_on.x > 0.5f) snprintf(line, sizeof(line), "On \u00B7 %d %%", pct);
-  else snprintf(line, sizeof(line), "Off");
+  if (r.p_on.x > 0.5f) snprintf(line, sizeof(line), "Вкл \u00B7 %d %%", pct);
+  else snprintf(line, sizeof(line), "Выкл");
   if (L.font2) halo_text(*L.font2, line, x0 + 20 * sc, y0 + 124 * sc, on > 0.5f ? accent : tl_565(tl_mix(qink, bg, 0.2f)), alpha, 0, r.v.s);
 
   // The ruler: thirteen ticks (every third one tall), the ones behind the level lit, the hand on it

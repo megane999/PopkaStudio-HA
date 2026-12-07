@@ -124,6 +124,7 @@ static int pw_wdiag, pw_wdiag_at;  // after a wake: frames left to time; the fra
 static int64_t pw_wdiag_us, pw_wdiag_max, pw_wdiag_t0;  // (the last frame's time; the longest gap; the wake's time)  // aod test: the board really sleeps on USB too; this many minutes on — woken as by a touch
 static volatile int pw_aod_on = FN_AOD, pw_idle_s = FN_AOD_IDLE, pw_aod_level = FN_AOD_BRIGHT, pw_aod_home = FN_AOD_HOME;
 static volatile int pw_aod_shift = FN_AOD_SHIFT;
+static bool pw_aod_clock;  // Always On went to the face (the screensaver): the wake returns to the project's main
 static volatile int pw_boot = FN_BOOT, pw_pwr = FN_PWR;
 static int pw_boot_fn() {  // (settings.h: Display's hint)
   return pw_boot;
@@ -183,6 +184,12 @@ static void pw_wake(uint8_t w) {  // the screen where it was: back along the sam
   wxb_woke(pw_woke_us, w != HALO_WAKE_MOTION && w != HALO_WAKE_TIMER);  // (the phone, if its visit is old; a tap or a button — even inside the wait after failures: wxble.h)
   halo_wake();  // woken by a button the chip reads or a command — lib/Halo would still take the next touch for a wake-up
   face_still(false);
+#if START_MAIN && MAIN_SCREEN >= 0
+  if (pw_aod_clock) {  // the screensaver was the face: the panel comes back to the main it lives on
+    pw_aod_clock = false;
+    halo_nav_to_face(false);
+  }
+#endif
   if (!halo_display_is_on()) halo_display_on(true);  // dark: the panel comes on at zero brightness
 }
 
@@ -340,6 +347,7 @@ static void power_tick(float dt) {
         if (pw_to_aod) {
           pw_mode = PW_AOD;
           face_still(true);
+          pw_aod_clock = pw_aod_home != 0;
           if (pw_aod_home) halo_nav_home_now();  // Back to watch face: only the face is seen now — close the rest
         } else {
           pw_mode = PW_DARK;

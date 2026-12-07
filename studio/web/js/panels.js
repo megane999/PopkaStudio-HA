@@ -1771,7 +1771,10 @@ function layerProps(stage, l) {
     const field = textField('Entity', entity, (v) => change(() => { l.subtitle = v.trim(); }, { structure: true }));
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Player'),
       words('Room', 'text'), field, iconPicker(() => l.icon, (v) => change(() => { l.icon = v; }))),
-      h('div', { class: 'group' }, h('h3', {}, 'Card'), scale('Size'),
+      h('div', { class: 'group' }, h('h3', {}, 'Card'),
+        segmented('Look', () => l.look ?? 'card', [['card', 'Card'], ['line', 'Lines']],
+          (v) => change(() => { l.look = v; }, { structure: true })),
+        scale('Size'),
         slider('Track size', () => l.size, upd('size'), { min: 8, max: 60, unit: 'px', key: 'size' }),
         slider('Line size', () => l.size2, (v, k) => upd('size2')(Math.round(v), k), { min: 8, max: 60, unit: 'px', key: 'size2' }),
         color('Accent', () => l.color, upd('color'), 'color'),

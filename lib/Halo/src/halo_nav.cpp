@@ -484,6 +484,21 @@ void halo_nav_home_now() {
   halo_damage_all();
 }
 
+// Сразу на главный (layers.h START_MAIN): панель проекта живёт на нём, циферблат — её заставка. Главный встаёт на
+// место, как после перехода, и получает свой enter; циферблат остаётся под ним (0 — он, 1 — главный)
+void halo_nav_main_now() {
+  if (!has_main) return;
+  if (over_on) over_forget();
+  if (has_face) {
+    sheet_drag = false, halo_spring_set(sheet, 1), halo_spring_set(sheet_pull, 0);
+  }
+  for (; depth > 0; depth--)
+    if (scr[depth].layout) scr[depth].layout({0, 0, 1, 0});
+  view = V_HOME, back_drag = false, main_seen = true, cmd_back = false, cmd_face = -1;
+  if (scr[0].enter) scr[0].enter();
+  halo_damage_all();
+}
+
 // Жест с главного на циферблат: 1 — свайп вниз от верхнего края, −1 — вверх от нижнего, 0 — не он. Какой — у
 // открытого на главном экрана или у самого главного (HaloScreen::home; 0 — вниз). Только от самого края: у списка
 // весь остальной экран — прокрутка

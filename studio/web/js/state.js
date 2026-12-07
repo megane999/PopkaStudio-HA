@@ -91,7 +91,7 @@ export const KINDS = {
   tile: { group: 'widget', name: 'Tile', sub: 'A device of the house as a card: a switch, a fan, a light, a cover',
     text: 'AC Fan', subtitle: 'fan.ac_fan', icon: 'fan', size: 20, weight: 700, width: 100, spacing: 0, size2: 16, scale: 1,
     color: '#4F6B4A', color2: '#2B3A28', color3: '#FCFDFB' },
-  media: { group: 'widget', name: 'Media player', sub: 'Sonos: the track, play/pause, next/prev, the volume',
+  media: { group: 'widget', name: 'Media player', look: 'card', sub: 'Sonos: the track, play/pause, next/prev, the volume; or the two lines under the clock',
     text: 'Кабинет', subtitle: 'media_player.kabinet', icon: 'music', size: 34, weight: 660, width: 100, spacing: 0,
     size2: 22, scale: 1, color: '#7C9A6D', color2: '#FFF8EE', color3: '#26292D' },
   infoline: { group: 'widget', name: 'Info line', sub: 'The weather and the steps in a line', format: 'words', size: 18, weight: 620, width: 100, spacing: 0, color: '#9E9E9E', color3: '#FF8A80' },

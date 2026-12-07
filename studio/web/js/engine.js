@@ -41,7 +41,8 @@ export const fontKey = (l) => (l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart
 const WXW_SMALL = new Set(['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxweek']);  // (the weather widgets' small words)
 const font2Key = (l) => (l.type === 'vpart' ? (/^room/.test(l.part) ? `font2|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 1) : l.type === 'morph' ? 'font2|morph' : l.type === 'flow' ? 'font2|flow' : l.type === 'shift' ? 'font2|shift' : l.type === 'steps' ? `font2|steps|${l.scale}`  // the Steps pill's shoe, the info line's; Dot morph's digits
   : WXW_SMALL.has(l.type) ? `font2|${l.type}|${l.size2}`
-  : l.type === 'tile' ? `font2|tile|${l.size2}`  // (a tile's state line: "On · 70 %")
+  : l.type === 'tile' ? `font2|tile|${l.size2}`  // (a tile's state line: "Вкл · 70 %")
+  : l.type === 'media' ? `font2|media|${l.size2}`  // (a player's artist and state, or the second line under the clock)
   : l.type === 'rname' ? `font2|rname|${l.size}|${l.weight}|${l.width}`  // (the Radio's long name: smaller, in three lines)
   : l.type === 'infoline' && l.format === 'icons' ? `font2|infoline|${l.size}`
   : !ROUND && (l.type === 'weekarc' || l.type === 'forecast') ? `font2|${l.type}|${l.size}` : null);
@@ -63,6 +64,7 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   vacuum: (l) => (l.look === 'popka' ? 0 : 1),  // (vacuum.h: its look)
   vpart: (l) => Math.max(0, VACUUM_PARTS.findIndex(([k]) => k === l.part)) };  // (Vacuum's part: which — vacuum.h VP_*)
 const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), presence: (l) => (l.demo === false ? 0 : 1), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
+  media: (l) => (l.look === 'line' ? 1 : 0),  // (media.h: the card, or the two lines under the clock)
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
