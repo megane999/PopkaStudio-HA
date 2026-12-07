@@ -118,7 +118,7 @@ static bool main_seen;  // главный был виден с тех пор, к
 // HaloWatch); true — a swipe to the left anywhere on the face, back to the right from the left edge, as every screen's
 // back (the rest of the main screen stays its own: the weather's pages, the radio's window). The screens opened on the
 // main keep their back. sheet_ax — the transition in hand runs along x (sheet_dir is 1 then: to the main — leftwards)
-static bool nav_side, sheet_ax;
+static bool nav_side, sheet_ax, panel_mode;
 static float sheet_dir = 1;  // 1 — к главному вверх (к циферблату — вниз), −1 — к циферблату вверх (жест снизу)
 static HaloSpring sheet = {1, 0, 1};  // 0 — циферблат, 1 — главный
 static HaloSpring sheet_pull;  // жест на циферблат снизу: насколько тянут, px (точки страниц)
@@ -297,6 +297,10 @@ void halo_nav_face(const HaloScreen &f, float zone) {
 
 void halo_nav_side(bool side) {
   nav_side = side;
+}
+
+void halo_nav_panel_mode(bool enabled) {
+  panel_mode = enabled;
 }
 
 void halo_nav_to_face(bool f) {
@@ -528,7 +532,9 @@ static bool sheet_update(float dt) {
   if (f.drag_start && here && !sheet_drag) {
     float dir = 0;
     bool ax = false;
-    if (!f.horiz) {
+    if (up && panel_mode) {
+      // The face is a screensaver, not a destination in the panel's navigation.
+    } else if (!f.horiz) {
       dir = up ? home_gesture(f) : !nav_side && f.y < f.y0 ? 1 : 0;
     } else if (nav_side) {
       ax = up ? view == V_HOME && f.x > f.x0 && f.x0 < back_zone : f.x < f.x0;
@@ -549,7 +555,8 @@ static bool sheet_update(float dt) {
     }
   }
   if (cmd_face >= 0) {
-    if (here && !sheet_drag) {
+    if (panel_mode && cmd_face == 0) cmd_face = -1;
+    if (here && !sheet_drag && cmd_face >= 0) {
       if (sheet.x == sheet.target) {  // с места; в пути — тот же переход вперёд или назад
         sheet_in = cmd_face == 1;
         sheet_ax = nav_side;  // (sideways — by a command too)
@@ -876,6 +883,8 @@ void halo_nav_update(float dt) {
     if (amb_face && !amb_morph) {
       const float out = halo_clamp01(1 - amb_k / 0.5f), in = halo_clamp01((amb_k - 0.5f) / 0.5f);
       for (HaloView *v : all) v->a *= out, v->over = false;
+      cover.alpha *= out, over_cover.alpha *= out;
+      hide_under = cover.alpha >= 0.999f;
       if (in > 0) v_face = amb_v, v_face.a *= in;
     }
     if (amb_k < 1) halo_subpixel = true;

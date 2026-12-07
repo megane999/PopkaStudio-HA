@@ -107,6 +107,7 @@ void setup() {
 #endif
   halo_nav_face(FACE);  // the home: the board starts on it
 #if START_MAIN && MAIN_SCREEN >= 0
+  halo_nav_panel_mode(true);
   halo_nav_main_now();  // (the project lives on its main: the face is only the screensaver — layers.h START_MAIN)
 #endif
   HaloConfig cfg;

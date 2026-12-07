@@ -224,6 +224,10 @@ LOOKS["vacuum"] = VACUUM_LOOKS
 # (the track and the artist under the clock, no buttons) — the screensaver's own
 MEDIA_LOOKS = ("card", "line")
 LOOKS["media"] = MEDIA_LOOKS
+# The date's looks (face.h: p2): one line ("СБ, 5 ДЕК"), or two in full words (the weekday, then "5 ДЕКАБРЯ") — the
+# screensaver's top left
+DATE_LOOKS = ("line", "lines")
+LOOKS["date"] = DATE_LOOKS
 # Vacuum's parts (kind "vpart", vacuum.h VP_* — the same order; state.js VACUUM_PARTS; 1 Dec 2026, the user's word): each
 # element of Pages' three pages a layer of its own — dragged, sized, its colors; a text's font its size × the scale.
 # (name, page, its font: size, weight, the letters — None: no text; the second font: size — the rooms' area)
@@ -383,7 +387,7 @@ WX_AHEAD = 24  # hours of forecast the board keeps (weather.h)
 WX_DAYS = 7  # days of forecast it keeps, today first (weather.h)
 WX_KINDS = ("WX_PARTLY", "WX_SUN", "WX_CLOUD", "WX_RAIN")  # weather.h, in its order
 DEFAULTS = {
-    "date": {"name": "Date", "size": 41, "weight": 700, "width": 100, "spacing": 0, "color": "#C2C3CB"},
+    "date": {"name": "Date", "look": "line", "size": 41, "weight": 700, "width": 100, "spacing": 0, "color": "#C2C3CB"},
     "clock": {"name": "Clock", "size": 148, "weight": 580, "width": 106, "spacing": -1, "color": "#F8F7F9"},
     "weather": {"name": "Weather", "scale": 1, "spacing": 0, "color": "#2D2F2F", "color2": "#F8F7F9", "pill": True},
     # The Weather screen (projects/HaloWatch/weather.h and halo.conf: t24, t_title, w_now, w_hl, w_hour)
@@ -602,6 +606,11 @@ RECT_APP_FONTS = {
               "font  gl_r_n40    GoogleSansFlex.ttf  40  digits @wght=660,ROND=100   # Video: the volume",
               "font  gl_r_ic64   fa-solid-900.ttf    64  0xf04b 0xf04c 0xf028   # Video: play, pause, the volume"],
     "recorder": ["font  gl_r_n190   GoogleSansFlex.ttf  190  digits \":\" @wght=660,ROND=100   # Recorder: the timer"],
+    # A media player (media.h): the track, the artist and state, the room and the volume; play/pause, next/prev. Here in
+    # the rectangles' dict: the compact, the watch and the square all take it from here (a square project too — the same
+    # lines; the engine builds them for every board: its media.h is always compiled)
+    "media": ["font  gl_md_n18  GoogleSansFlex.ttf  18  digits latin cyrillic punct \"%\"  @wght=620,ROND=100  +else=Nunito.ttf:700   # Media: the room and the volume",
+              "font  gl_md_ic44  fa-solid-900.ttf    44  0xf04b 0xf04c 0xf051 0xf048 0xf028 0xf027   # Media: play, pause, next, previous, volume"],
     # Pomodoro (pomodoro_rect.h: variant B and settings S2 of web/mockups/pomodoro-rect.html): the time, the modes'
     # icons (Font Awesome's eye, mug-hot, umbrella-beach), the buttons' (forward-step, rotate-left, gear, xmark, minus,
     # plus), the settings' values, the small words (DURATION, the units); a small rectangle's — COMPACT_APP_FONTS
@@ -672,10 +681,8 @@ SQUARE_APP_FONTS = {
                  "font  gl_pr_t15   GoogleSansFlex.ttf  15  latin \"·\"  @wght=620,wdth=104,ROND=100   # Presence: since, Table's rooms",
                  "font  gl_pr_ic26  fa-solid-900.ttf    26  0xf236 0xe51a 0xf4b8 0xf52b   # Presence: List's icons",
                  "font  gl_pr_ic22  fa-solid-900.ttf    22  0xf236 0xe51a 0xf4b8 0xf52b   # Presence: Rails' and Table's icons"],
-    # A media player (media.h): the track, the artist and state, the room and the volume; play/pause, next/prev
-    "media": ["font  gl_md_n18  GoogleSansFlex.ttf  18  digits latin cyrillic punct \"%\"  @wght=620,ROND=100  +else=Nunito.ttf:700   # Media: the room and the volume",
-              "font  gl_md_ic44  fa-solid-900.ttf    44  0xf04b 0xf04c 0xf051 0xf048 0xf028 0xf027   # Media: play, pause, next, previous, volume",
-              ],
+    # A media player's fonts are the rectangles' (RECT_APP_FONTS["media"]): a square project takes them from there — the
+    # same lines; the engine builds them for every board (its media.h is always compiled)
 }
 
 
@@ -912,6 +919,9 @@ ROUND_APP_FONTS["pomodoro"] = [
     "   # Pomodoro: the modes' icons, the buttons'"]
 # Vacuum (vacuum.h, the round boards' since 2 Dec 2026 — VC_ROUND): the watch's own fonts, the same
 ROUND_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]
+# A media player (media.h): the rectangles' fonts, the same — the round board's engine compiles media.h too, and so do
+# its firmwares with a player's layer
+ROUND_APP_FONTS["media"] = RECT_APP_FONTS["media"]
 SQUARE_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]  # (the square 4B's since 3 Dec 2026 — VC_SQ: the same fonts)
 # Phone (phone.h): the button's and the paired line's words, Font Awesome's check for the steps and the big one — the
 # 2.06's and the round boards', the same
@@ -2302,6 +2312,8 @@ def layer_numbers(layer):
         p2 = DEVS.index(layer["what"])
     elif kind == "media":  # a player's look (media.h): the card, or the two lines under the clock
         p3 = MEDIA_LOOKS.index(layer.get("look", "card")) if layer.get("look", "card") in MEDIA_LOOKS else 0
+    elif kind == "date":  # its look (face.h): one line, or two in full words
+        p2 = DATE_LOOKS.index(layer.get("look", "line")) if layer.get("look", "line") in DATE_LOOKS else 0
     elif kind == "shade":  # the quick settings panel: its look (the accent — color)
         p2 = SHADE_LOOKS.index(layer["look"])
     elif kind == "sclock":  # a clock of sclock.h: its look

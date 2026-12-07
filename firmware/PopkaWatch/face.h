@@ -66,6 +66,11 @@ static inline float fsc(float v) {
 static const char *const WEEKDAY[7] = {"ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"};
 static const char *const MONTH[12] = {"ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
                                       "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"};
+// The full words for the date's two-line look (the weekday, then the day and the month in the genitive: "5 ДЕКАБРЯ")
+static const char *const WEEKDAY_WORD[7] = {"ВОСКРЕСЕНЬЕ", "ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА",
+                                            "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА"};
+static const char *const MONTH_WORD[12] = {"ЯНВАРЯ", "ФЕВРАЛЯ", "МАРТА", "АПРЕЛЯ", "МАЯ", "ИЮНЯ",
+                                           "ИЮЛЯ", "АВГУСТА", "СЕНТЯБРЯ", "ОКТЯБРЯ", "НОЯБРЯ", "ДЕКАБРЯ"};
 
 // ---------- Layers and screens ----------
 enum : uint8_t {
@@ -417,7 +422,7 @@ static float face_base_y(const FaceLayer &L) {
 static HaloSpring fc_icon_t;  // icon change: 0 -> 1
 static HaloSpringK K_ICON;
 static int fc_kind = -1, fc_kind_old = -1;  // the weather icon now and the one leaving (-1 — none)
-static char fc_temp[8], fc_time[8] = "--:--", fc_date[20];
+static char fc_temp[8], fc_time[8] = "--:--", fc_date[20], fc_wday[32], fc_day[32];
 static int fc_min = -1, fc_hour = -1, fc_yday = -1;
 static bool fc_h24 = CLOCK_24H;  // the clock: 24 hours ("13:05") or 12 ("01:05", as HaloWatch) — the editor's Time
 static inline int fc_shown_hour(int h) {
@@ -466,6 +471,27 @@ static void box_add(float *box, const HaloItem &it) {
   if (box[2] < box[0]) return (void)memcpy(box, it.b, sizeof(it.b));
   box[0] = fminf(box[0], it.b[0]), box[1] = fminf(box[1], it.b[1]);
   box[2] = fmaxf(box[2], it.b[2]), box[3] = fmaxf(box[3], it.b[3]);
+}
+
+// The date in two lines (layers.h p2 = 1): the full weekday, then the day and the month ("СУББОТА" / "5 ДЕКАБРЯ"), from
+// the left edge x; the first line's letters are centered on y, the second right under it. (Its items are the run's two
+// spare ones: the date has no pill.)
+static void date_lines_layout(FaceRun &R, const FaceLayer &L, float x, float y, float a, const HaloItem *on,
+                              const HaloView &v) {
+  R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
+  if (!L.font) return;
+  const HaloFont &f = *L.font;
+  const float top[2] = {y, y + f.line + 2.0f};
+  const char *word[2] = {fc_wday, fc_day};
+  HaloItem *it[2] = {&R.icon_in, &R.icon_out};
+  for (int n = 0; n < 2; n++) {
+    HaloItem &i = *it[n];
+    i.kind = HI_TEXT, i.font = &f, i.text = word[n], i.align = 0, i.color = L.color, i.on = on, i.on_black = false;
+    i.scale = 1, i.alpha = a;
+    i.x = x, i.y = top[n] + (f.line / 2.0f - halo_text_mid(f, word[n]));
+    halo_view_commit(i, v);
+    box_add(R.box, i);
+  }
 }
 
 static int screen_pages(const FaceScreen &S);  // (how many pages it swipes through: the dots)
@@ -820,9 +846,12 @@ static void face_tick(float dt) {
       snprintf(fc_time, sizeof(fc_time), "%02d:%02d", fc_shown_hour(fc_hour), fc_min);
       face_set_all(FL_CLOCK, fc_time, !fc_still);
     }
-    if (t.tm_yday != fc_yday) {  // "СБ, 5 ДЕК" — the mockup's format, in Russian on every board
+    if (t.tm_yday != fc_yday) {  // "СБ, 5 ДЕК" — the mockup's format, in Russian on every board; the two-line look
+                                 // takes the full words (fc_wday, fc_day)
       fc_yday = t.tm_yday;
       snprintf(fc_date, sizeof(fc_date), "%s, %d %s", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon]);
+      snprintf(fc_wday, sizeof(fc_wday), "%s", WEEKDAY_WORD[t.tm_wday]);
+      snprintf(fc_day, sizeof(fc_day), "%d %s", t.tm_mday, MONTH_WORD[t.tm_mon]);
       face_set_all(FL_DATE, fc_date, !fc_still);
     }
   }
@@ -1018,6 +1047,10 @@ static void screen_layout(int s, const HaloView &v) {
     R.ax = x, R.ay = y;
     // On HaloWatch nothing overlaps: text is drawn as if on black. Over another layer — blended with it
     const bool over = face_over_others(S, i);
+    if (L.kind == FL_DATE && L.p2 > 0.5f) {  // (the date in two lines: the full weekday, then the day and the month)
+      date_lines_layout(R, L, x, y, a, over ? nullptr : &halo_black, v);
+      continue;
+    }
 #if HAS_STEPS
     if (L.kind == FL_STEPS) {
       // The pill as wide as its number right now; at its left end the ring to the goal (L.p steps) round the shoe.
@@ -1195,6 +1228,8 @@ static void screen_draw(int s) {
       halo_item_draw(R.pill), halo_item_draw(R.icon_out), halo_item_draw(R.icon_in);
       halo_roll_draw(R.roll);
 #endif
+    } else if (L.kind == FL_DATE && L.p2 > 0.5f) {
+      halo_item_draw(R.icon_in), halo_item_draw(R.icon_out);
     } else if (L.kind != FL_WEATHER) {
       halo_roll_draw(R.roll);
     } else {

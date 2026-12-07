@@ -52,6 +52,7 @@ const iconsKey = (l) => ((WX_ICONS.has(l.type) && (ROUND || WATCH || l.type !== 
 const CURVE_I = ['weekday', 'shortdate', 'daymonth', 'weather', 'steps', 'datesteps', 'battery', 'city'], INFO_I = ['words', 'short', 'icons'];
 const DEV_I = ['cpu', 'mem', 'bat', 'temp', 'snd', 'mot'];  // About (device.h: DV_CPU …)
 const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, infoline: (l) => INFO_I.indexOf(l.format), card: (l) => (l.live ? 1 : 0),
+  date: (l) => (l.look === 'lines' ? 1 : 0),  // (face.h: one line, or two in full words)
   devcard: (l) => DEV_I.indexOf(l.what), device: (l) => DEV_I.indexOf(l.what),
   shade: (l) => Math.max(0, ['full', 'dual', 'corner', 'strip', 'wear'].indexOf(l.look)),  // (shade_rect.h: its look; the round board's one — shade_round.h)
   sclock: (l) => Math.max(0, CLOCK_LOOKS.findIndex(([k]) => k === l.look)),  // (sclock.h: its look)

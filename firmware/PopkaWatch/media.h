@@ -10,14 +10,15 @@
 // The touch is the tile's too: a tap on a button, a drag on the ruler; a sideways drag anywhere else is the page's (the
 // navigation), so the card does not swallow the swipe back.
 //
-// The look "line" (FD.p3 = MD_LINE): the track and the artist alone, in two lines, with no card, no buttons and no
-// touch — the screensaver's now-playing under the clock. An empty title draws nothing at all.
+// The look "line" (FD.p3 = MD_LINE): the state, the track and the artist in three lines, with no card, no buttons and no
+// touch — the screensaver's now-playing under the clock. An empty title draws nothing at all; with a track the state
+// word is always there ("играет", "пауза", "ожидание"…), even when nothing plays now.
 #pragma once
 
 #define MD_MAX 8       // (one per layer index of a screen)
 #define MD_K 440.0f    // the card at k = 1: 440 × 440 on a 480 × 480 board (20 px in)
-#define MD_LINE_W 380.0f  // the two lines under the clock at k = 1: the track and the artist, no card
-#define MD_LINE_H 72.0f
+#define MD_LINE_W 380.0f  // the lines under the clock at k = 1: the state, the track, the artist — no card
+#define MD_LINE_H 92.0f
 #define MD_CARD 0      // L.p3: the full card (the play/pause, next/prev, the volume ruler)
 #define MD_LINE 1      // L.p3: the two lines of what plays (the screensaver's, no buttons, no touch)
 #define MD_TOUCH 1
@@ -107,6 +108,19 @@ static const char *md_state_ru(const char *s) {
   if (!strcmp(s, "off")) return "Выкл";
   if (!strcmp(s, "on")) return "Вкл";
   if (!strcmp(s, "unavailable")) return "Нет связи";
+  return s;
+}
+
+// The word above the track under the clock — the state, always there when there is a track: "играет", "пауза",
+// "ожидание"… An unknown state shows as it came from HA
+static const char *md_line_state(const MdRun &r) {
+  const char *s = !r.state[0] && r.playing ? "playing" : r.state;
+  if (!strcmp(s, "playing")) return "играет";
+  if (!strcmp(s, "paused")) return "пауза";
+  if (!strcmp(s, "idle")) return "ожидание";
+  if (!strcmp(s, "off")) return "выкл";
+  if (!strcmp(s, "on")) return "вкл";
+  if (!strcmp(s, "unavailable")) return "нет связи";
   return s;
 }
 
@@ -236,19 +250,29 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
   float x0, y0, x1, y1;
   md_bounds(L, k, vx, vy, x0, y0, x1, y1);
   const float w = x1 - x0, h = y1 - y0;
-  if (L.p3 > 0.5f) {  // the two lines under the clock: the track, then the artist; nothing at all if no track
+  if (L.p3 > 0.5f) {  // the state, the track, then the artist; nothing at all without a track
     if (!r.title[0]) return;
     const float vs = r.v.s, mid = (x0 + x1) / 2, maxw = w - 12 * vs;
-    const float s1 = L.font ? L.font->size : 0, s2 = L.font2 ? L.font2->size : 0;
-    float top = y0 + (h - (s1 + 6 + s2) * vs) / 2;
+    const char *st = md_line_state(r);
+    const float lh0 = L.font2 ? L.font2->line * vs : 0, lh1 = L.font ? L.font->line * vs : 0;
+    const float lh2 = L.font2 && r.artist[0] ? L.font2->line * vs : 0;
+    const bool has0 = st[0] && L.font2;
+    const float total = (has0 ? lh0 : 0) + lh1 + lh2;
+    float top = y0 + (h - total) / 2;
     if (top < y0 + 2 * vs) top = y0 + 2 * vs;
+    if (has0) {
+      float tw = halo_text_width(*L.font2, st) * vs, ts = tw > maxw ? maxw / tw : 1;
+      halo_text(*L.font2, st, mid, top, L.color2, alpha, 1, vs * ts);
+      top += lh0;
+    }
     if (L.font) {
       float tw = halo_text_width(*L.font, r.title) * vs, ts = tw > maxw ? maxw / tw : 1;
       halo_text(*L.font, r.title, mid, top, L.color, alpha, 1, vs * ts);
+      top += lh1;
     }
-    if (L.font2 && r.artist[0]) {
+    if (lh2 > 0) {
       float tw = halo_text_width(*L.font2, r.artist) * vs, ts = tw > maxw ? maxw / tw : 1;
-      halo_text(*L.font2, r.artist, mid, top + (s1 + 6) * vs, L.color2, alpha, 1, vs * ts);
+      halo_text(*L.font2, r.artist, mid, top, L.color2, alpha, 1, vs * ts);
     }
     return;
   }

@@ -1514,6 +1514,11 @@ function layerProps(stage, l) {
       ROUND ? null : color('Line', () => l.color3, upd('color3'), 'color3'),
       color('Degrees', () => l.color, upd('color'), 'color'),
       color('Hours', () => l.color2, upd('color2'), 'color2')), text('Text'));
+  } else if (l.type === 'date') {  // its look: one line ("СБ, 5 ДЕК") or two in full words — the screensaver's top left
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Date'),
+      segmented('Look', () => l.look ?? 'line', [['line', 'Line'], ['lines', 'Two lines']],
+        (v) => change(() => { l.look = v; }, { structure: true })),
+      color('Color', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'dateframe') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Frame'),
       slider('Gap', () => l.gap, upd('gap'), { min: 40, max: 330, unit: 'px', key: 'gap' }),

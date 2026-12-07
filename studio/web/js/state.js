@@ -20,7 +20,7 @@ import { BOARD, TW, TH, ROUND, allowed } from './screen.js';
 
 // HaloWatch's look of each kind (studio.py: DEFAULTS — the same numbers); group — where the Elements rail has it
 export const KINDS = {
-  date: { group: 'face', name: 'Date line', sub: 'Weekday, day, month', size: 41, weight: 700, width: 100, spacing: 0, color: '#C2C3CB' },
+  date: { group: 'face', name: 'Date line', sub: 'Weekday, day, month — one line, or two in full words', look: 'line', size: 41, weight: 700, width: 100, spacing: 0, color: '#C2C3CB' },
   clock: { group: 'face', name: 'Big clock', sub: 'Hours and minutes, 12 h', size: 148, weight: 580, width: 106, spacing: -1, color: '#F8F7F9' },
   weather: { group: 'face', name: 'Weather pill', sub: 'Pill: icon and temperature', scale: 1, spacing: 0, color: '#2D2F2F', color2: '#F8F7F9', pill: true },
   // Not on HaloWatch (PopkaStudio's): today's steps — the motion chip counts them; in the firmware only with this layer
