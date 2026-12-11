@@ -1,8 +1,11 @@
 // widgets_rect.h — the face's widgets on a rectangular screen (web/mockups/rect-widgets.html; variants E2, I1 with its two
 // other formats, F4, H1, T3). One catalog on every board: the layers and their numbers are the round watch's (widgets.h),
 // only their places and looks are this board's. Each is moved by dx, dy as on the watch.
-//   Week        (E2) — seven columns edge to edge, Sunday first: the letter, the day's number; today in a capsule (color3);
-//   Info line   (I1) — the weather in a line under the clock: words, short or with icons (this board counts no steps);
+//   Week        (E2) — seven columns edge to edge, Monday first: the letter (П В С Ч П С В), the day's number; today in
+//                a capsule (color3); on the home screen it fades out while a media player plays (wg_week_tick);
+//   Info line   (I1) — the weather in a line under the clock: words, short, with icons, or the two Russian lines
+//                (IF_WXRU: "В Казани −6°, ощущается −11°" — the city from the layer's text; IF_HOME: "дома в зале
+//                22°, в спальне 21°" — two sensor entities in the layer's text, comma-separated);
 //   Forecast    (F4) — the next five hours: a smooth line of the temperature (color3), a dot, the sky and the degrees over
 //                      each hour, the hours under it. The line is a mask baked when the numbers change (one a tick);
 //   Date frame  (H1) — the weekday over a line, "NOVEMBER 12" under a line, the clock between them (the gap — p);
@@ -194,6 +197,41 @@ static void wq_edge(const FaceLayer &L, FaceRun &R, float a, const HaloView &v) 
 }
 #endif
 
+// ---------- The week gives way to what plays ----------
+// The home screen's week row fades out while a media layer of its screen plays (media.h md_screen_playing), and back
+// when it stops — the player's lines fade the other way (MdRun.p_on). One spring a screen; face_tick runs it every
+// frame and damages the layer's own box while it moves.
+static HaloSpring wgr_week_s[SCREEN_N];
+static bool wgr_week_on[SCREEN_N];
+
+static void wg_week_tick(float dt) {
+  static HaloSpringK k;
+  if (!k.m00 && !k.m01) k = halo_spring(HALO_M3_DEFAULT);
+  for (int s = 0; s < face_scr_n && s < SCREEN_N; s++) {  // (the engine's own screens can be more than the template's)
+    const FaceScreen &S = face_scr[s];
+    bool has = false;
+    for (int i = 0; i < S.n; i++)
+      if (S.layers[i].kind == FL_WEEKARC && !S.layers[i].hidden) { has = true; break; }
+    if (!has) continue;
+    if (!wgr_week_on[s]) wgr_week_on[s] = true, halo_spring_set(wgr_week_s[s], 1);
+#if HAS_MEDIA
+    const float want = md_screen_playing(S) ? 0 : 1;
+#else
+    const float want = 1;
+#endif
+    HaloSpring &sp = wgr_week_s[s];
+    sp.target = want;
+    const float was = sp.x;
+    halo_spring_run(sp, k, dt);
+    if (fabsf(was - sp.x) > 0.0015f)
+      for (int i = 0; i < S.n; i++)
+        if (S.layers[i].kind == FL_WEEKARC && !S.layers[i].hidden) {
+          const float *b = S.run[i].box;
+          if (b[2] >= b[0]) halo_damage_f(b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2);
+        }
+  }
+}
+
 static int wgr_items(uint8_t kind) {
   switch (kind) {
     case FL_WEEKARC: return 15;          // letters, numbers, the capsule
@@ -317,20 +355,27 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
   switch (L.kind) {
     case FL_WEEKARC: {
       if (!L.font) break;
-      static const char *const LET[7] = {"S", "M", "T", "W", "T", "F", "S"};
-      const int today = ok ? t.tm_wday : -1;
-      if (ok && (uint8_t)wg_s[7][0] != t.tm_mday) {  // (a new day: the seven numbers)
+      static const char *const LET[7] = {"П", "В", "С", "Ч", "П", "С", "В"};  // Monday first
+      const int today = ok ? (t.tm_wday + 6) % 7 : -1;
+      if (ok && (uint8_t)wg_s[7][0] != t.tm_mday) {  // (a new day: the seven numbers, Monday's first)
         wg_s[7][0] = t.tm_mday;
         for (int j = 0; j < 7; j++) {
           struct tm c = t;
-          c.tm_mday += j - t.tm_wday;
+          c.tm_mday += j - (t.tm_wday + 6) % 7;
           mktime(&c);
           snprintf(wg_s[j], 24, "%d", c.tm_mday);
         }
       }
+      // (the week gives way to what plays on this screen: wg_week_tick runs the fade, the letters take its alpha)
+      const int sc = (int)(&S - face_scr);
+      float wa = 1;
+      if (sc >= 0 && sc < SCREEN_N) {
+        if (!wgr_week_on[sc]) wgr_week_on[sc] = true, halo_spring_set(wgr_week_s[sc], 1);
+        wa = wgr_week_s[sc].x;
+      }
       HaloItem &cap = R.g[14];
       cap.kind = HI_RRECT, cap.x = WR_WEEK_X0 + (today < 0 ? 0 : today) * WR_WEEK_STEP, cap.y = WR_WEEK_CAP_Y, cap.w = WR_WEEK_CAP_W, cap.h = WR_WEEK_CAP_H;
-      cap.r = WR_WEEK_CAP_R, cap.scale = 1, cap.color = L.color3, cap.alpha = today < 0 ? 0 : a, cap.on_black = true, cap.on = nullptr;
+      cap.r = WR_WEEK_CAP_R, cap.scale = 1, cap.color = L.color3, cap.alpha = today < 0 ? 0 : a * wa, cap.on_black = true, cap.on = nullptr;
       halo_view_commit(cap, v);
       const uint32_t dark = ((L.color3 >> 16 & 255) / 5) << 16 | ((L.color3 >> 8 & 255) / 5) << 8 | (L.color3 & 255) / 5;
       for (int j = 0; j < 7; j++) {
@@ -338,10 +383,10 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
         const bool now = j == today;
         const uint32_t c = j < today ? L.color : L.color2, n = now ? dark : wgr_mix(c, 0xFFFFFF, 0.3f);
         const HaloItem *on = now ? &cap : &halo_black;
-        wx_text(R.g[j], *L.font, LET[j], R.mid, 1, x, WR_WEEK_LET_Y, 1, now ? dark : c, a, on, L.spacing);
+        wx_text(R.g[j], *L.font, LET[j], R.mid, 1, x, WR_WEEK_LET_Y, 1, now ? dark : c, a * wa, on, L.spacing);
         halo_view_commit(R.g[j], v);
         if (L.font2) {
-          wx_text(R.g[7 + j], *L.font2, wg_s[j], R.top, 1, x, WR_WEEK_NUM_Y, 1, n, ok ? a : 0, on, 0);
+          wx_text(R.g[7 + j], *L.font2, wg_s[j], R.top, 1, x, WR_WEEK_NUM_Y, 1, n, ok ? a * wa : 0, on, 0);
           halo_view_commit(R.g[7 + j], v);
         }
       }
@@ -354,6 +399,30 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
       char now_s[8], hi_s[8], lo_s[8], fl_s[8];
       wx_deg(now_s, sizeof(now_s), d.now), wx_deg(hi_s, sizeof(hi_s), d.hi), wx_deg(lo_s, sizeof(lo_s), d.lo), wx_deg(fl_s, sizeof(fl_s), d.feels);
       ay = WR_INFO_Y;
+      if (fmt == IF_WXRU || fmt == IF_HOME) {  // (two rows of the layer's texts: the weather's words, then the home's)
+        if (fmt == IF_WXRU)  // «В Казани −6°, ощущается −11°» — the city in the layer's text, in its prepositional case
+          snprintf(wg_s[0], 64, "В %s %s, ощущается %s", L.text && *L.text ? L.text : "Казани", now_s, fl_s);
+        else {  // «дома в зале 22°, в спальне 21°» — the living room's and the bedroom's sensors, comma-separated
+          int16_t t1 = INT16_MIN, t2 = INT16_MIN;
+#ifndef TILE_HA
+          t1 = 23, t2 = 21;  // (the editor's page: no broker — a made-up pair, as the tiles' demo numbers)
+#else
+          char ids[81];
+          strlcpy(ids, L.text && *L.text ? L.text : "", sizeof(ids));
+          char *save = nullptr;
+          const char *one = strtok_r(ids, ",", &save), *two = one ? strtok_r(nullptr, ",", &save) : nullptr;
+          if (one) t1 = ha_temp(one);
+          if (two) t2 = ha_temp(two);
+#endif
+          char t1s[8], t2s[8];
+          wx_deg(t1s, sizeof(t1s), t1), wx_deg(t2s, sizeof(t2s), t2);
+          snprintf(wg_s[0], 64, "дома в зале %s, в спальне %s", t1s, t2s);
+        }
+        wg_text(R.g[1], *L.font, wg_s[0], R.mid, CX, WR_INFO_Y, L.color, a, L.spacing, v);
+        for (int j = 0; j < 6; j++)
+          if (j != 1) R.g[j].alpha = 0, halo_view_commit(R.g[j], v);
+        break;
+      }
       if (fmt != IF_ICONS) {
         if (fmt == IF_WORDS) snprintf(wg_s[0], 48, "%s %s · feels like %s", now_s, WX_WORD[d.kind & 3], fl_s);  // (two rows)
         else snprintf(wg_s[0], 48, "%s · %s / %s", now_s, hi_s, lo_s);

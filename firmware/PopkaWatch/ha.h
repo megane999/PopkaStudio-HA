@@ -42,7 +42,7 @@
 
 // (wxfetch.h — the weather from Open-Meteo; a weather entity's state goes there too)
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
-void wx_ha_got(int16_t now, const char *state, const char *name);
+void wx_ha_got(int16_t now, int16_t feels, const char *state, const char *name);
 #endif
 
 struct HaEntity {
@@ -55,7 +55,8 @@ struct HaEntity {
   char name[40];         // friendly_name
   char title[64];        // media_player: media_title
   char artist[64];       // media_player: media_artist
-  int16_t temp;          // weather: temperature
+  int16_t temp;          // a weather's temperature; a sensor's own state is its number ("21.5")
+  int16_t feels;         // a weather's apparent temperature (feels_like / apparent_temperature)
 };
 
 static HaEntity ha_ents[HA_MAX];
@@ -83,7 +84,7 @@ static HaEntity *ha_add_ent(const char *id) {
     if (*p == '.') *p = '/';
   e->on = -1, e->pct = -1, e->subbed = false;
   e->st[0] = e->name[0] = e->title[0] = e->artist[0] = 0;
-  e->temp = INT16_MIN;
+  e->temp = INT16_MIN, e->feels = INT16_MIN;
   return e;
 }
 
@@ -95,6 +96,12 @@ int8_t ha_state(const char *id) {  // -1 — not known yet, 0 — off, 1 — on
 int16_t ha_percent(const char *id) {
   HaEntity *e = ha_find(id);
   return e ? e->pct : -1;
+}
+
+// A sensor's (a weather's) number: INT16_MIN — not known yet. A temperature sensor's state is the number itself
+int16_t ha_temp(const char *id) {
+  HaEntity *e = ha_find(id);
+  return e ? e->temp : INT16_MIN;
 }
 
 // A media player: its words and level, copied for the screen (the MQTT task writes them on core 0)
@@ -111,12 +118,13 @@ bool ha_media(const char *id, char *title, size_t tn, char *artist, size_t an, c
   return true;
 }
 
-// A weather entity: its number, state and name, copied for the frame task
-bool ha_weather(const char *id, int16_t *temp, char *st, size_t sn, char *name, size_t nn) {
+// A weather entity: its numbers, state and name, copied for the frame task
+bool ha_weather(const char *id, int16_t *temp, char *st, size_t sn, char *name, size_t nn, int16_t *feels = nullptr) {
   HaEntity *e = ha_find(id);
   if (!e) return false;
   portENTER_CRITICAL(&ha_mux);
   if (temp) *temp = e->temp;
+  if (feels) *feels = e->feels;
   if (st) strlcpy(st, e->st, sn);
   if (name) strlcpy(name, e->name, nn);
   portEXIT_CRITICAL(&ha_mux);
@@ -159,6 +167,15 @@ static void ha_event(void *, esp_event_base_t, int32_t id, void *data) {
         strlcpy(e->st, payload, sizeof(e->st));
         e->on = on;
         if (!on && strncmp(e->id, "media_player.", 13)) e->pct = 0;  // (a player keeps its volume when paused)
+        if (!strncmp(e->id, "sensor.", 7)) {  // (a sensor's state is its number: a temperature's "21.5")
+          char *end = nullptr;
+          const float v = strtof(payload, &end);
+          if (end != payload && !*end) {
+            const int16_t t = (int16_t)lroundf(v);
+            if (t != e->temp) LOG("ha: %s %d C\n", e->id, t);
+            e->temp = t;
+          }
+        }
         portEXIT_CRITICAL(&ha_mux);
       } else if (strlen(topic) == strlen(e->topic) + 5 && !strncmp(topic, e->topic, strlen(e->topic) - 6) &&
                  !strcmp(topic + strlen(topic) - 11, "/attributes")) {
@@ -174,13 +191,18 @@ static void ha_event(void *, esp_event_base_t, int32_t id, void *data) {
           if (doc["media_artist"].is<const char *>()) strlcpy(e->artist, doc["media_artist"].as<const char *>(), sizeof(e->artist));
           if (doc["temperature"].is<float>() || doc["temperature"].is<int>())
             e->temp = (int16_t)lroundf(doc["temperature"].as<float>());
+          // (HA's own integrations call it apparent_temperature; Yandex's feels_like)
+          if (doc["apparent_temperature"].is<float>() || doc["apparent_temperature"].is<int>())
+            e->feels = (int16_t)lroundf(doc["apparent_temperature"].as<float>());
+          else if (doc["feels_like"].is<float>() || doc["feels_like"].is<int>())
+            e->feels = (int16_t)lroundf(doc["feels_like"].as<float>());
           portEXIT_CRITICAL(&ha_mux);
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
           if (!strncmp(e->id, "weather.", 8)) {  // (the face's pill and the Weather screens)
-            int16_t t = INT16_MIN;
+            int16_t t = INT16_MIN, fl = INT16_MIN;
             char st[24] = {}, nm[40] = {};
-            ha_weather(e->id, &t, st, sizeof(st), nm, sizeof(nm));
-            if (t != INT16_MIN && st[0]) wx_ha_got(t, st, nm);
+            ha_weather(e->id, &t, st, sizeof(st), nm, sizeof(nm), &fl);
+            if (t != INT16_MIN && st[0]) wx_ha_got(t, fl, st, nm);
           }
 #endif
         }
@@ -290,9 +312,12 @@ static void ha_command(const char *a) {
     for (int i = 0; i < ha_n; i++) {
       HaEntity &e = ha_ents[i];
       if (!strncmp(e.id, "weather.", 8))
-        LOG("ha:   %s %s, %d C\n", e.id, e.st[0] ? e.st : "?", e.temp == INT16_MIN ? 0 : e.temp);
+        LOG("ha:   %s %s, %d C (feels %d)\n", e.id, e.st[0] ? e.st : "?", e.temp == INT16_MIN ? 0 : e.temp,
+            e.feels == INT16_MIN ? e.temp : e.feels);
       else if (!strncmp(e.id, "media_player.", 13))
         LOG("ha:   %s %s, %s - %s, vol %d\n", e.id, e.st[0] ? e.st : "?", e.title, e.artist, e.pct);
+      else if (!strncmp(e.id, "sensor.", 7))
+        LOG("ha:   %s %s C\n", e.id, e.temp == INT16_MIN ? "?" : String(e.temp).c_str());
       else
         LOG("ha:   %s %s%s%s\n", e.id, e.on < 0 ? "unknown" : e.on ? "on" : "off",
             e.pct >= 0 ? ", " : "", e.pct >= 0 ? String(e.pct).c_str() : "");

@@ -49,7 +49,7 @@ const font2Key = (l) => (l.type === 'vpart' ? (/^room/.test(l.part) ? `font2|vpa
 const iconsKey = (l) => ((WX_ICONS.has(l.type) && (ROUND || WATCH || l.type !== 'hourly')) || l.type === 'forecast' || ['wxcurve', 'wxweek'].includes(l.type) ? `icons|${l.type}|${l.scale}` : l.type === 'wxwear' ? `icons|wxwear|${l.scale}|${l.look}`
   : l.type === 'infoline' && l.format === 'icons' ? `icons|infoline|${l.size}` : null);
 // What a layer's p2 and p3 are (studio.py writes the same into layers.h)
-const CURVE_I = ['weekday', 'shortdate', 'daymonth', 'weather', 'steps', 'datesteps', 'battery', 'city'], INFO_I = ['words', 'short', 'icons'];
+const CURVE_I = ['weekday', 'shortdate', 'daymonth', 'weather', 'steps', 'datesteps', 'battery', 'city'], INFO_I = ['words', 'short', 'icons', 'wxru', 'home'];
 const DEV_I = ['cpu', 'mem', 'bat', 'temp', 'snd', 'mot'];  // About (device.h: DV_CPU …)
 const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, infoline: (l) => INFO_I.indexOf(l.format), card: (l) => (l.live ? 1 : 0),
   date: (l) => (l.look === 'lines' ? 1 : 0),  // (face.h: one line, or two in full words)

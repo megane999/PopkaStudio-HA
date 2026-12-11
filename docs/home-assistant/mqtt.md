@@ -116,16 +116,22 @@ Nothing of this runs while a project has no tiles and no broker: the code is in 
 
 ## 5. What this board uses (the house's four breezers, the weather, Sonos)
 
-The GUITION project `projects/home.json` follows six entities:
+The GUITION project `projects/home.json` follows eight entities:
 
 ```
 fan.spalnia_ballu_oneair_asp_100_019e00_fan_019e00     Спальня
 fan.detskaia_ballu_oneair_asp_100_943068_fan_943068    Детская
 fan.zal_ballu_oneair_asp_100_bf4bfc_fan_bf4bfc        Зал
 fan.rabochaia_ballu_oneair_asp_100_bffca8_fan_bffca8  Рабочая
-weather.yandex_pogoda                                   the weather pill (now)
+weather.yandex_pogoda                                   the weather (now + feels like)
 media_player.kabinet                                    Sonos, the study
+sensor.atc_7d22_temperature                             the living room's temperature («дома в зале …»)
+sensor.0xa4c138e484b9f36e_temperature                    the bedroom's («… в спальне …»)
 ```
+
+A temperature sensor's state is the number itself ("21.5") — ha.h keeps it as the entity's temp. The weather's
+attributes must also carry the apparent temperature: the template below publishes both `feels_like` (Yandex) and
+`apparent_temperature` (HA's own integrations); the panel takes whichever is there.
 
 The Ballu bridge publishes the fans as `fan` entities with seven speed steps; HA's `percentage` is the usual
 0..100, and `fan.set_percentage` maps it to the bridge's 1..7. The tile's ruler sends the 0..100 value.
@@ -150,6 +156,8 @@ automation:
           - fan.rabochaia_ballu_oneair_asp_100_bffca8_fan_bffca8
           - weather.yandex_pogoda
           - media_player.kabinet
+          - sensor.atc_7d22_temperature
+          - sensor.0xa4c138e484b9f36e_temperature
       - platform: time_pattern
         minutes: "/1"
     action:
@@ -161,6 +169,8 @@ automation:
             - fan.rabochaia_ballu_oneair_asp_100_bffca8_fan_bffca8
             - weather.yandex_pogoda
             - media_player.kabinet
+            - sensor.atc_7d22_temperature
+            - sensor.0xa4c138e484b9f36e_temperature
           sequence:
             - service: mqtt.publish
               data:
@@ -175,6 +185,8 @@ automation:
                 payload: >-
                   {% if repeat.item.startswith('weather.') %}
                   {{ {'temperature': state_attr(repeat.item, 'temperature'),
+                      'feels_like': state_attr(repeat.item, 'feels_like'),
+                      'apparent_temperature': state_attr(repeat.item, 'apparent_temperature'),
                       'humidity': state_attr(repeat.item, 'humidity'),
                       'pressure': state_attr(repeat.item, 'pressure'),
                       'friendly_name': state_attr(repeat.item, 'friendly_name')} | to_json }}

@@ -859,6 +859,9 @@ static void face_tick(float dt) {
     for (int i = 0; i < face_scr[k].n; i++) halo_roll_update(face_scr[k].run[i].roll, dt);
   wx_tick(dt);
   wg_tick();
+#ifndef HALO_ROUND
+  wg_week_tick(dt);  // (the square's week row gives way to the media player that plays — widgets_rect.h)
+#endif
 #if HAS_SCLOCK
   sc_tick(dt);
 #endif

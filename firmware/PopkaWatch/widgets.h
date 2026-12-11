@@ -28,7 +28,7 @@ static const char *const MONTH_FULL[12] = {"JANUARY", "FEBRUARY", "MARCH", "APRI
                                            "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
 static const char *const WX_WORD[4] = {"partly cloudy", "sunny", "cloudy", "rain"};  // by WX_PARTLY ...
 enum : uint8_t { CV_WEEKDAY, CV_SHORTDATE, CV_DAYMONTH, CV_WEATHER, CV_STEPS, CV_DATESTEPS, CV_BATTERY };
-enum : uint8_t { IF_WORDS, IF_SHORT, IF_ICONS };
+enum : uint8_t { IF_WORDS, IF_SHORT, IF_ICONS, IF_WXRU, IF_HOME };
 #ifndef HALO_ROUND
 #define CV_CITY 7                 // (a rectangle's: the Four sides face has the city where the watch has the steps)
 #ifdef HALO_COMPACT
@@ -176,7 +176,7 @@ static void wg_layer_build(const FaceScreen &S, int i) {
 #ifndef HALO_ROUND
   if (L.font2 && (L.kind == FL_WEEKARC || L.kind == FL_FORECAST)) R.top = halo_text_mid(*L.font2, "0123456789");
 #endif
-  if (L.font && L.kind != FL_CURVE) R.mid = halo_text_mid(*L.font, L.kind == FL_FORECAST ? "0123456789" : "MTWFS 0123456789");
+  if (L.font && L.kind != FL_CURVE) R.mid = halo_text_mid(*L.font, L.kind == FL_FORECAST ? "0123456789" : "ПВСЧТМ 0123456789");
   if (!R.txt) R.txt = (char *)calloc(WG_ROWS, 24);
 }
 
@@ -284,7 +284,7 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
     }
     case FL_WEEKARC: {
       if (!R.g || !L.font) break;
-      static const char *const LET[7] = {"M", "T", "W", "T", "F", "S", "S"};
+      static const char *const LET[7] = {"П", "В", "С", "Ч", "П", "С", "В"};  // Monday first
       const int today = ok ? (t.tm_wday + 6) % 7 : -1;
       const float r = L.p > 0 ? L.p : 190, cr = L.font->size * 0.95f, dir = fabsf(L.p3) > 120 ? -1 : 1;
       for (int j = 0; j < 7; j++) {

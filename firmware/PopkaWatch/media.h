@@ -10,9 +10,10 @@
 // The touch is the tile's too: a tap on a button, a drag on the ruler; a sideways drag anywhere else is the page's (the
 // navigation), so the card does not swallow the swipe back.
 //
-// The look "line" (FD.p3 = MD_LINE): the state, the track and the artist in three lines, with no card, no buttons and no
-// touch — the screensaver's now-playing under the clock. An empty title draws nothing at all; with a track the state
-// word is always there ("играет", "пауза", "ожидание"…), even when nothing plays now.
+// The look "line" (FD.p3 = MD_LINE): the state, the track and the artist in three lines, with no card, no buttons and
+// no touch — the home screen's now-playing under the clock, in the week row's place. It shows only while the player
+// plays (fading in and out through p_on; the week fades the other way — widgets_rect.h), a breathing music note beside
+// the state word. An empty title draws nothing at all.
 #pragma once
 
 #define MD_MAX 8       // (one per layer index of a screen)
@@ -22,11 +23,13 @@
 #define MD_CARD 0      // L.p3: the full card (the play/pause, next/prev, the volume ruler)
 #define MD_LINE 1      // L.p3: the two lines of what plays (the screensaver's, no buttons, no touch)
 #define MD_TOUCH 1
+#define MD_NOTE "\xEF\x80\x81"  // Font Awesome's music note (the breathing mark beside "играет")
 
 extern const HaloFont gl_md_n18, gl_md_ic44;
 
 struct MdRun {
   bool ready;
+  bool line;           // the "line" look: it shows only while playing (p_on — its fade), the week takes the place back
   float x0, y0, x1, y1;
   HaloView v;
   HaloSpring p_vol, p_press, p_on;
@@ -43,7 +46,7 @@ static int md_part;          // 1 play/pause, 2 previous, 3 next, 4 the ruler
 static HaloSpringK md_kfast, md_kslow;
 
 static void md_init(MdRun &r) {
-  r.ready = true, r.vol = 40, r.playing = false;
+  r.ready = true, r.line = false, r.vol = 40, r.playing = false;
   r.title[0] = r.artist[0] = r.state[0] = 0;
 #ifndef TILE_HA  // (the editor's page: no broker — a demo track, as the tiles' demo numbers)
   strlcpy(r.title, "Bang Bang", sizeof(r.title));
@@ -98,6 +101,17 @@ static void md_read(const FaceLayer &L, MdRun &r, int i) {
     halo_damage(r.x0 - 2, r.y0 - 2, r.x1 + 2, r.y1 + 2);
   }
 #endif
+}
+
+// Does a media layer of this screen play now? (the week on it gives way — widgets_rect.h wg_week_tick)
+static bool md_screen_playing(const FaceScreen &S) {
+  for (int i = 0; i < S.n; i++) {
+    const FaceLayer &L = S.layers[i];
+    if (L.kind != FL_MEDIA || L.hidden) continue;
+    const MdRun &r = md_run[i];
+    if (r.ready && r.playing && r.title[0]) return true;
+  }
+  return false;
 }
 
 // The state word in Russian (HA publishes "playing", "paused", "idle"…)
@@ -211,7 +225,9 @@ static void media_tick(float dt) {
     halo_spring_run(r.p_vol, md_kslow, dt);
     halo_spring_run(r.p_press, md_kfast, dt);
     halo_spring_run(r.p_on, md_kfast, dt);
-    if (r.x1 > r.x0 && (fabsf(r.p_vol.x - r.p_vol.target) > 0.2f || fabsf(r.p_press.x - r.p_press.target) > 0.01f))
+    if (r.x1 > r.x0 && (fabsf(r.p_vol.x - r.p_vol.target) > 0.2f || fabsf(r.p_press.x - r.p_press.target) > 0.01f
+                         || fabsf(r.p_on.x - r.p_on.target) > 0.003f
+                         || (r.line && r.playing && r.p_on.x > 0.5f && !fc_still)))  // (the breathing note)
       halo_damage(r.x0 - 2, r.y0 - 2, r.x1 + 2, r.y1 + 2);
   }
 }
@@ -222,6 +238,7 @@ static void media_layout(const FaceScreen &S, int i, float a, const HaloView &v)
   FaceRun &R = S.run[i];
   MdRun &r = md_run[i];
   if (!r.ready) md_init(r);
+  r.line = L.p3 > 0.5f;
   const float x = face_base_x(L) + L.dx, y = face_base_y(L) + L.dy;
   R.ax = x, R.ay = y;
   float x0, y0, x1, y1;
@@ -237,6 +254,7 @@ static void media_layout(const FaceScreen &S, int i, float a, const HaloView &v)
   if (a <= 0) R.box[2] = R.box[0] - 1;
   else R.box[0] = nx0, R.box[1] = ny0, R.box[2] = nx1, R.box[3] = ny1;
   md_read(L, r, i);
+  if (r.line) r.p_on.target = r.playing && r.title[0] ? 1 : 0;  // (the lines show while it plays; then the week is back)
 }
 
 // ---------- Drawing ----------
@@ -250,8 +268,10 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
   float x0, y0, x1, y1;
   md_bounds(L, k, vx, vy, x0, y0, x1, y1);
   const float w = x1 - x0, h = y1 - y0;
-  if (L.p3 > 0.5f) {  // the state, the track, then the artist; nothing at all without a track
+  if (L.p3 > 0.5f) {  // the state (a note breathing beside it while it plays), the track, then the artist
     if (!r.title[0]) return;
+    alpha *= r.p_on.x;  // (fades in with the track, out again — the week takes its place back, widgets_rect.h)
+    if (alpha <= 0.01f) return;
     const float vs = r.v.s, mid = (x0 + x1) / 2, maxw = w - 12 * vs;
     const char *st = md_line_state(r);
     const float lh0 = L.font2 ? L.font2->line * vs : 0, lh1 = L.font ? L.font->line * vs : 0;
@@ -262,7 +282,17 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
     if (top < y0 + 2 * vs) top = y0 + 2 * vs;
     if (has0) {
       float tw = halo_text_width(*L.font2, st) * vs, ts = tw > maxw ? maxw / tw : 1;
-      halo_text(*L.font2, st, mid, top, L.color2, alpha, 1, vs * ts);
+      tw *= ts;
+      // The breathing note beside the state word, the pair of them in the middle; asleep (Always On) it stands still
+      const float nw = r.playing ? halo_text_width(gl_md_ic44, MD_NOTE) * 0.5f * vs : 0;
+      const float gap = 9 * vs;
+      if (nw) {
+        const float pu = fc_still ? 1 : 0.82f + 0.18f * sinf(halo_ms() * (2 * HALO_PI / 900.0f));
+        const float sc = 0.5f * vs * pu;
+        halo_text(gl_md_ic44, MD_NOTE, mid - (tw + gap + nw) / 2, top + (lh0 - halo_text_mid(gl_md_ic44, MD_NOTE) * sc) / 2,
+                  L.color3, alpha, 0, sc);
+      }
+      halo_text(*L.font2, st, mid + (nw ? (gap + nw) / 2 : 0), top, L.color2, alpha, 1, vs * ts);
       top += lh0;
     }
     if (L.font) {

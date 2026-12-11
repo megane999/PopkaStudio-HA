@@ -138,7 +138,9 @@ TAPS = ("card", "edge", "devcard")  # the gallery's parts a tap on opens a scree
 DEVS = ("cpu", "mem", "bat", "temp", "snd", "mot")
 STEPS_SCREEN = ("stnum", "stcap", "stfoot", "stchart")  # the Steps screen's parts (stepscreen.h)
 CURVES = ("weekday", "shortdate", "daymonth", "weather", "steps", "datesteps", "battery", "city")  # widgets.h CV_* (curved text; the city — only on a rectangle: its passport's curves)
-INFOS = ("words", "short", "icons")                                             # widgets.h IF_* (the info line)
+INFOS = ("words", "short", "icons", "wxru", "home")                     # widgets.h IF_* (the info line): wxru — the weather
+                                                                         # in Russian ("В Казани −6°, ощущается −11°"), home — the two
+                                                                         # room sensors ("дома в зале 22°, в спальне 21°")
 # The Radio's main screen, a layer a part (radio.h FL_RTIME …; web/mockups/radio7.html variant 8): only on the screen
 # of the Radio's own layer ("radio": the stations, the swipes, the volume screen), and nothing else goes there. A
 # button opens the stations or the volume (p2); the equalizer — on both sides, or one (p2)
@@ -469,7 +471,7 @@ DEFAULTS = {
     "batring": {"name": "Battery ring", "scale": 1, "radius": 224, "color": "#6DD58C", "color2": "#2A2B2E"},
     "weekarc": {"name": "Week", "angle": 0, "radius": 190, "size": 18, "weight": 650, "width": 100, "spacing": 0,
                 "color": "#9E9E9E", "color2": "#5E5F64", "color3": "#FF8A80"},
-    "infoline": {"name": "Info line", "format": "words", "size": 18, "weight": 620, "width": 100, "spacing": 0,
+    "infoline": {"name": "Info line", "format": "words", "text": "", "size": 18, "weight": 620, "width": 100, "spacing": 0,
                  "color": "#9E9E9E", "color3": "#FF8A80"},
     "forecast": {"name": "Forecast", "angle": 0, "scale": 0.5, "radius": 168, "size": 15, "weight": 700, "width": 100,
                  "spacing": 0, "color": "#FFF8EE", "color2": "#5E5F64"},
@@ -610,7 +612,7 @@ RECT_APP_FONTS = {
     # the rectangles' dict: the compact, the watch and the square all take it from here (a square project too — the same
     # lines; the engine builds them for every board: its media.h is always compiled)
     "media": ["font  gl_md_n18  GoogleSansFlex.ttf  18  digits latin cyrillic punct \"%\"  @wght=620,ROND=100  +else=Nunito.ttf:700   # Media: the room and the volume",
-              "font  gl_md_ic44  fa-solid-900.ttf    44  0xf04b 0xf04c 0xf051 0xf048 0xf028 0xf027   # Media: play, pause, next, previous, volume"],
+              "font  gl_md_ic44  fa-solid-900.ttf    44  0xf04b 0xf04c 0xf051 0xf048 0xf028 0xf027 0xf001   # Media: play, pause, next, previous, volume, the breathing note"],
     # Pomodoro (pomodoro_rect.h: variant B and settings S2 of web/mockups/pomodoro-rect.html): the time, the modes'
     # icons (Font Awesome's eye, mug-hot, umbrella-beach), the buttons' (forward-step, rotate-left, gear, xmark, minus,
     # plus), the settings' values, the small words (DURATION, the units); a small rectangle's — COMPACT_APP_FONTS
@@ -953,7 +955,7 @@ TEXT_LEN = 80  # (a tile's or media player's entity id: fan.spalnia_..._fan_019e
 CHARS = {"date": 'digits latin cyrillic punct', "clock": 'digits ":-"', "weather": 'digits "°-"',
          "arc": 'digits ":-"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
          "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
-         "curve": 'digits latin cyrillic punct', "weekarc": '"MTWFS"', "infoline": 'digits latin cyrillic punct',
+         "curve": 'digits latin cyrillic punct', "weekarc": '"ПВСЧMTWFS"', "infoline": 'digits latin cyrillic punct',
          "forecast": 'digits "APM°-"', "dateframe": 'digits latin', "tile": 'digits latin cyrillic punct', "media": 'digits latin cyrillic punct'}
 # The Radio's parts: names and songs from anywhere in the world (Cyrillic — Nunito's: RADIO_WORDS), the button's word
 CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong": f"digits {RADIO_LETTERS}",
@@ -2115,7 +2117,7 @@ def font_spec(layer, rect=False):
         size, weight, width = layer["size"], layer["weight"], layer["width"]
     axes = f"wght={weight}" + (f",wdth={width}" if width != 100 else "") + ",ROND=100"
     return (f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}"
-            + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind in ("date", "curve", "infoline", "tile", "media", "wxweek") else ""))
+            + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS or kind in ("date", "curve", "infoline", "tile", "media", "wxweek", "weekarc") else ""))
 
 
 def font2_spec(layer, rect=False):
@@ -2644,7 +2646,9 @@ def write_sketch(project, folder, meta=None):
             [str(e) for e in (mq.get("entities") or []) if str(e).strip()] +
             ([wx["entity"]] if wx.get("from") == "ha" and wx.get("entity") else []) +
             [layer.get("subtitle", "") for layer in all_layers
-             if layer["type"] in ("tile", "media") and layer.get("subtitle")]))
+             if layer["type"] in ("tile", "media") and layer.get("subtitle")] +
+            [x.strip() for layer in all_layers if layer["type"] == "infoline" and layer.get("format") == "home"
+             for x in str(layer.get("text") or "").split(",") if x.strip()]))
         with open(os.open(mnet, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             f.write("// The Home Assistant broker, set in PopkaStudio (secrets/mqtt.json) — written for this build only.\n"
                     "#pragma once\n"
@@ -2704,6 +2708,10 @@ def write_sketch(project, folder, meta=None):
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "presence":  # (who is home: the two names; p2 — the look, p3 — the demo)
                 text = (f", {c_string(layer['text'])}, {c_string(layer['subtitle'])}, nullptr, 0x000000, nullptr, "
+                        f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
+            elif kind == "infoline":  # (its words: the weather's city in its case, or the home sensors' two entity ids)
+                f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
+                text = (f", {c_string(layer.get('text') or '')}, nullptr, nullptr, 0x{n['c3']:06X}, {f2}, "
                         f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "morph":  # (Dot morph: its text; the speed in color3, the digits' font, p2, p3)
                 text = (f", {c_string(layer['text'])}, nullptr, nullptr, 0x{n['c3']:06X}, &{fonts[font2_spec(layer, rect)]}, "

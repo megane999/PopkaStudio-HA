@@ -1504,8 +1504,17 @@ function layerProps(stage, l) {
       color('Days ahead', () => l.color2, upd('color2'), 'color2'),
       color('Today', () => l.color3, upd('color3'), 'color3')), text('Letters'));
   } else if (l.type === 'infoline') {
+    // (wxru: the city in its prepositional case, Russian letters allowed; home: two sensor entities, comma-separated)
+    const city = h('input', { type: 'text', spellcheck: 'false', maxlength: '16', 'aria-label': 'City' });
+    city.value = l.text ?? '';
+    city.addEventListener('input', () => change(() => { l.text = city.value; }, { key: l.id + 'text' }));
+    city.addEventListener('keydown', (e) => e.stopPropagation());
+    refreshers.push(() => { if (document.activeElement !== city) city.value = l.text ?? ''; });
+    const sensors = textField('Sensors', () => l.text ?? '', (v) => change(() => { l.text = v.trim(); }, { key: l.id + 'text' }));
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Line'),
-      segmented('Format', () => l.format, INFOS, (v) => change(() => { l.format = v; }, { structure: true }))),
+      segmented('Format', () => l.format, INFOS, (v) => change(() => { l.format = v; }, { structure: true })),
+      l.format === 'wxru' ? h('div', { class: 'color' }, h('label', {}, 'City (В …)'), h('label', { class: 'field' }, city)) : null,
+      l.format === 'home' ? sensors : null),
       text('Text', color('Color', () => l.color, upd('color'), 'color'),
         l.format === 'icons' ? color(ROUND ? 'Shoe' : 'High arrow', () => l.color3, upd('color3'), 'color3') : null));
   } else if (l.type === 'forecast') {

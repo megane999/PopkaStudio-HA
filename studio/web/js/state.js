@@ -94,7 +94,7 @@ export const KINDS = {
   media: { group: 'widget', name: 'Media player', look: 'card', sub: 'Sonos: the track, play/pause, next/prev, the volume; or the two lines under the clock',
     text: 'Кабинет', subtitle: 'media_player.kabinet', icon: 'music', size: 34, weight: 660, width: 100, spacing: 0,
     size2: 22, scale: 1, color: '#7C9A6D', color2: '#FFF8EE', color3: '#26292D' },
-  infoline: { group: 'widget', name: 'Info line', sub: 'The weather and the steps in a line', format: 'words', size: 18, weight: 620, width: 100, spacing: 0, color: '#9E9E9E', color3: '#FF8A80' },
+  infoline: { group: 'widget', name: 'Info line', sub: 'The weather in a line; or the two Russian lines: the city, the home sensors', format: 'words', text: '', size: 18, weight: 620, width: 100, spacing: 0, color: '#9E9E9E', color3: '#FF8A80' },
   forecast: { group: 'widget', name: 'Forecast', sub: 'The next five hours along the edge', angle: 0, scale: 0.5, radius: 168, size: 15, weight: 700, width: 100, spacing: 0, color: '#FFF8EE', color2: '#5E5F64' },
   dateframe: { group: 'widget', name: 'Date frame', sub: 'The weekday and the date with lines round the clock', gap: 160, size: 15, weight: 650, width: 100, spacing: 4, color: '#9E9E9E', color2: '#3A3B40' },
   dotclock: { group: 'widget', name: 'Dot clock', sub: 'The time in dots, as a station\'s board', scale: 1, color: '#FFF8EE', color2: '#1E1F23', color3: '#FF8A80' },
@@ -392,7 +392,7 @@ const lookSizes = (type, look) => { const { name, ...sizes } = BOARD.wxlooks?.[t
 // The pixel art layers (pixelart.h): what is around the picture, its trail
 export const PIXEL_ART = ['parrot'];
 export const CURVES = [['weekday', 'Weekday'], ['shortdate', 'Day and date'], ['daymonth', 'Date'], ['weather', 'Weather'], ['steps', 'Steps'], ['datesteps', 'Date and steps'], ['battery', 'Battery']];
-export const INFOS = [['words', 'Words'], ['short', 'Short'], ['icons', 'Icons']];
+export const INFOS = [['words', 'Words'], ['short', 'Short'], ['icons', 'Icons'], ['wxru', 'Weather RU'], ['home', 'Home temps']];
 // The Face folder's ready pieces from the twenty face mockups: each — layers with their looks (a kind and what differs)
 const BLUE = '#A8C7FA', CORAL = '#FF8A80', GREEN = '#6DD58C';
 export const FACE_PRESETS = {
