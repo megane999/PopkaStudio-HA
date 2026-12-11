@@ -18,6 +18,9 @@
 #define FN_AOD_SHIFT 1 // Always On: a few pixels elsewhere every minute (burn-in)
 #define FN_AOD_PALM 0 // a palm over the screen: Always On (or dark)
 #define FN_AOD_STILL 0 // minutes lying still: dark; moved — Always On again
+#define FN_DOCK 0 // Always On with the cable's power: the watch face in one colour
+#define FN_DOCK_COLOR 0xFF453A
+#define FN_DOCK_BRIGHT 60
 #define FN_BOOT 0
 #define FN_PWR 0
 // Waking up from Always On or dark (power.h): a touch, picking it up (off, or the Steps layer has the motion
@@ -33,6 +36,9 @@
 #define FN_POMODORO 0
 #define FN_VACUUM 0
 #define FN_PHONE 0
+#define FN_WLINK 0
+#define FN_AODSET 0
+#define FN_THEMESET 0
 #define FN_VIDEO 0
 // The Radio (radio.h, radio_net.h): only with its layer — it needs Wi-Fi (on with it) and not Bluetooth
 #define FN_RADIO 0

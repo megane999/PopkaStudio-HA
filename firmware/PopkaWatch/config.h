@@ -4,6 +4,8 @@
 #pragma once
 #define FN_WIFI 1
 #define WX_FROM_HA 0  // 1 — the weather entity in ha.h feeds the pill and the screens
+// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)
+#define FN_WIFISCAN 1
 #define FN_MEDIA 0
 #define FN_BT 0
 // The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every
@@ -30,5 +32,16 @@
 #define FN_SHIFT 0
 // Who is home (presence.h): the project has it
 #define FN_PRESENCE 0
+// Watch face parts (wface.h): the project has one
+#define FN_WFACE 0
+#define FN_THEME 0  // Theme: the whole interface in one colour (theme.h)
+#define FN_THEME_COLOR 0xFF453A // Theme (theme.h): its colour, brightness (%), schedule
+#define FN_THEME_BRIGHT 100
+#define FN_THEME_SCHED 0
+#define FN_THEME_FROM 1080
+#define FN_THEME_TO 360
+#define FN_THEME_DAYS 127
+// Agent (talk.h): the project has it on show
+#define FN_TALK 0
 // A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room
 #define FN_RECEIVER 0
