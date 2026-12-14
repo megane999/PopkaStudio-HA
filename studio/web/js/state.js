@@ -16,7 +16,7 @@
 // of 255), tap, raise, btn (what wakes it), home (out of it on the watch face)}, boot: {on, act}, pwr: {on, act}}; act —
 // 'off' (the screen off) or 'lock' (Always On, locked).
 // Anything that changes the project goes through change(): it keeps the undo history and saves (to studio.py).
-import { BOARD, TW, TH, ROUND, allowed, POPKAWATCH } from './screen.js';
+import { BOARD, TW, TH, ROUND, allowed, POPKAWATCH, CORNER } from './screen.js';
 
 // HaloWatch's look of each kind (studio.py: DEFAULTS — the same numbers); group — where the Elements rail has it
 export const KINDS = {
@@ -45,6 +45,8 @@ export const KINDS = {
   pomodoro: { group: 'section', fixed: true, round: true, name: 'Pomodoro', sub: 'Focus intervals and breaks: a ring, Skip, Reset and its own settings',
     pm_focus: 25, pm_short: 5, pm_long: 15, pm_after: 4, pm_sound: true, pm_auto: false,
     by: { name: 'YKatrechko', url: 'https://github.com/YKatrechko' } },
+  // Timer (timer.h; web/mockups/watch206-timer10.html layout 2, watch206-timer-aod.html Always On 3, 12 Dec 2026): the 2.06's
+  timer: { group: 'section', fixed: true, name: 'Timer', sub: 'Saved timers as tiles, drums for a new one, the motor at the end, a line along the glass in Always On' },
   // Phone (phone.h; web/mockups/watch206-connect.html take E, 2 Dec 2026): pairing with the phone app — the boards with
   // System → App; its card comes to the gallery when App is turned on (panels.js)
   phone: { group: 'section', fixed: true, round: true, name: 'Phone', sub: 'Pair the watch with the PopkaWatch app, see whether the phone is linked, Unpair' },
@@ -55,6 +57,9 @@ export const KINDS = {
   // its card comes to Gallery › Settings › Display when System → Always On is turned on (panels.js)
   // Theme's switch and schedule on the watch (themeset.h): its card comes to Gallery › Settings › Display with System → Theme
   themeset: { group: 'section', fixed: true, name: 'Theme', sub: 'Theme on the watch: one colour on or off, its schedule' },
+  // Settings › Update (updset.h; web/mockups/watch206-update.html variant 4, 12 Dec 2026): the slider into Update mode —
+  // a PopkaWatch on a board with the updater (passport "updater"); its card goes to Gallery › Settings
+  updset: { group: 'section', fixed: true, name: 'Update', sub: 'Slide to update: the watch goes into Update mode, the studio loads it over Wi-Fi' },
   aodset: { group: 'section', fixed: true, name: 'Always On', sub: 'Always On\'s settings on the watch: After, Brightness, Dark if still, Wake up and the switches' },
   // Agent (talk.h; web/mockups/watch206-agentchat-below.html, question way 4, 6 Dec 2026): the 2.06's home — hold a
   // finger on the face, the question appears, the answer comes letter by letter (a demo: a random question and answer)
@@ -72,6 +77,10 @@ export const KINDS = {
   // look, not on the shelf (VACUUM_PARTS below; vacuum.h VP_*)
   vpart: { group: 'section', name: 'Vacuum part', sub: 'A part of Vacuum’s screen', part: 'title', scale: 1,
     color: '#FFF8EE', color2: '#6B6E74', color3: '#D9C7A6' },
+  // A part of Timer's screens (12 Dec 2026, the user's word: every element of every Timer screen his to move, size,
+  // stretch, round and color): a layer of its own, made with Timer (TIMER_PARTS below; timer.h TP_*)
+  tpart: { group: 'section', name: 'Timer part', sub: 'A part of Timer’s screens', part: 'tiles', scale: 1, sw: 1, sh: 1, ri: -1, ro: -1,
+    color: '#FFF8EE', color2: '#9A9A9F', color3: '#000000' },
   video: { group: 'section', fixed: true, round: true, name: 'Video', sub: 'Tiles of the clips on the microSD card and a player' },
   radio: { group: 'section', fixed: true, round: true, name: 'Radio', sub: 'Internet radio: a tuner of your stations and the Radio Browser catalog' },
   // The Radio's main screen, a layer a part (radio.h FL_RTIME …; web/mockups/radio7.html variant 8, 13 Nov 2026): over
@@ -192,7 +201,7 @@ export const morphNumbers = (l) => ({
     + 8192 * mIndex(MORPH_LANGS, l.lang),
 });
 // Dot flow's choices (studio.py FLOW_* and flow.h — the same order)
-export const FLOW_FACES = [['classic', 'Classic'], ['big', 'Big'], ['minimal', 'Minimal']];  // (the three kept)
+export const FLOW_FACES = [['classic', 'Classic'], ['big', 'Big'], ['minimal', 'Minimal'], ['luma', 'Luma']];
 export const FLOW_BGS = [['motes', 'Motes'], ['flies', 'Fireflies']];  // (the two kept, 28 Nov 2026)
 export const FLOW_FLY = [['swarm', 'Swarm']];  // (the one kept: flow.h flies it always)
 export const FLOW_PAIRS = [['elems', 'Word to word'], ['elemsShort', 'Word, short']];  // (the two kept, 28 Nov 2026)
@@ -222,7 +231,7 @@ export const FLOW_ASIZES = [['100', '1×'], ['125', '1.25×'], ['150', '1.5×'],
 export const FLOW_PARTS = [['clock', 'Clock'], ['date', 'Date'], ['weather', 'Weather'], ['battery', 'Battery'], ['steps', 'Steps'],
   ['heart', 'Heart'], ['next', 'Next event'], ['run', 'On battery']];  // (run: how long since unplugged, 29 Nov 2026)
 export const FLOW_FACE_PARTS = { classic: ['clock', 'date', 'weather', 'steps', 'heart', 'battery'], big: ['clock', 'date', 'weather', 'battery', 'run'],
-  minimal: ['clock', 'next'] };
+  minimal: ['clock', 'next'], luma: [] };
 export const FLOW_PARTS_V = 2;  // (a flow layer's parts: 1 — made, 2 — Big has On battery too)
 export const fpartNumbers = (l) => ({ p2: mIndex(FLOW_PARTS, l.part) });
 // A face's parts as new layers of screen s (where its face has them: dx, dy 0, size 1)
@@ -376,6 +385,86 @@ export function setVacuumParts(s, l) {
   }
   return add.length;
 }
+// Timer's screens — the studio's pages (timer.h TV_*, the same order): each a still copy of the engine in Edit; Try's
+// switch brings the watch there (the command "timer show N")
+export const TIMER_PAGES = ['Timers', 'Edit', 'New timer', 'Running', 'Paused', 'Time’s up', 'Timer ended', 'Always On'];
+// Timer's parts (studio.py TIMER_PARTS, timer.h TPT_* — the same order): key, name, the pages it is on, its shape (what
+// the panel offers: text — its size; box, grid — width, height, corners; ring — its thickness; ticks — length and
+// thickness; badge — its size), its colors — [label, default] each, a plate's corners — [inner, along the glass] px
+// ('g' — the glass's, 14 px in)
+export const TIMER_PARTS = [
+  ['tiles', 'Tiles', [0, 1], 'grid', [['Tile', '#17171A']], [34, 74]],
+  ['tnum', 'Tile number', [0, 1], 'text', [['Text', '#FFF8EE']]],
+  ['tunit', 'Tile unit', [0, 1], 'text', [['Text', '#9A9A9F']]],
+  ['add', 'New tile', [0, 1], 'grid', [['Outline', '#232327'], ['Plus', '#FF9F43'], ['Inside', '#000000']], [34, 74]],
+  ['xbadge', 'Delete badge', [1], 'badge', [['Badge', '#FF5A4E'], ['Cross', '#000000']]],
+  ['done', 'Done', [1], 'text', [['Text', '#FF9F43']]],
+  ['ticks', 'Ticks', [2, 3, 4], 'ticks', [['Hour marks', '#77777C'], ['Minute marks', '#3A3A3F']]],
+  ['ring', 'Ring', [2, 3, 4], 'ring', [['Ring', '#FF9F43'], ['Track', '#222225'], ['Paused', '#8A5A2A']]],
+  ['nnum', 'Minutes', [2], 'text', [['Text', '#FFF8EE']]],
+  ['ncap', 'Minutes caption', [2], 'text', [['Text', '#9A9A9F']]],
+  ['start', 'Start button', [2], 'box', [['Button', '#FF9F43'], ['Label', '#000000']], [24, 'g']],
+  ['cancel', 'Cancel button', [2], 'box', [['Button', '#232327'], ['Cross', '#FFF8EE']], [24, 'g']],
+  ['rtime', 'Time left', [3, 4], 'text', [['Text', '#FFF8EE'], ['Paused', '#9A9A9F']]],
+  ['rof', 'Length line', [3, 4], 'text', [['Text', '#9A9A9F']]],
+  ['pause', 'Pause button', [3, 4], 'box', [['Button', '#FF9F43'], ['Icon', '#000000']], [24, 'g']],
+  ['plus', '+1 button', [3, 4], 'box', [['Button', '#232327'], ['+1', '#FFF8EE'], ['MIN', '#9A9A9F']], [24, 'g']],
+  ['stop', 'Stop button', [3, 4], 'box', [['Button', '#232327'], ['Icon', '#FFF8EE']], [24, 'g']],
+  ['ripples', 'Ripples', [5], 'ring', [['Rings', '#FF9F43']]],
+  ['ulabel', 'Time’s up label', [5], 'text', [['Text', '#FF9F43']]],
+  ['ulen', 'Length', [5], 'text', [['Text', '#FFF8EE']]],
+  ['uover', 'Overtime', [5], 'text', [['Text', '#FF9F43']]],
+  ['uplus', '+1 min button', [5], 'box', [['Button', '#232327'], ['Label', '#FFF8EE']], [24, 'g']],
+  ['ustop', 'Stop button', [5], 'box', [['Button', '#FF9F43'], ['Label', '#000000']], [24, 'g']],
+  ['etitle', 'Title', [6], 'text', [['Text', '#FF9F43'], ['Icon', '#FF9F43']]],
+  ['etime', 'End time', [6], 'text', [['Text', '#FFF8EE']]],
+  ['elen', 'Length line', [6], 'text', [['Text', '#9A9A9F']]],
+  ['erestart', 'Restart button', [6], 'box', [['Button', '#232327'], ['Label', '#FFF8EE']], [24, 'g']],
+  ['eok', 'OK button', [6], 'box', [['Button', '#FF9F43'], ['Label', '#000000']], [24, 'g']],
+  ['aclock', 'Time and date', [7], 'text', [['Time', '#FFF8EE'], ['Date', '#9A9A9F']]],
+  ['amin', 'Minutes left', [7], 'text', [['Text', '#FF9F43'], ['Paused', '#9A9A9F']]],
+  ['aends', 'Ends line', [7], 'text', [['Text', '#9A9A9F']]],
+];
+// Which have fonts (studio.py TIMER_PARTS: made at the part's size), which are sized with the tiles
+const TIMER_FONTS = { tnum: 1, tunit: 1, add: 1, xbadge: 1, done: 1, nnum: 1, ncap: 1, start: 2, cancel: 1, rtime: 1, rof: 1, pause: 1,
+  plus: 2, stop: 1, ulabel: 1, ulen: 1, uover: 1, uplus: 1, ustop: 2, etitle: 2, etime: 1, elen: 1, erestart: 1, eok: 1,
+  aclock: 2, amin: 2, aends: 2 };
+export const TIMER_TILE_PARTS = new Set(['tnum', 'tunit', 'add', 'xbadge']);
+export const tpartOf = (l) => TIMER_PARTS.find(([k]) => k === l.part) || TIMER_PARTS[0];
+export const tpartFonts = (l) => TIMER_FONTS[l.part] || 0;
+export const timerGlass = () => Math.max(0, (CORNER || 54) - 14);  // (timer.h TM_GR: the glass's corners, 14 px in)
+// A Timer part's corners as drawn: its own, or the mockup's (-1); [inner, along the glass]
+export const tpartCorners = (l) => { const c = tpartOf(l)[5] || [0, 0]; return [l.ri >= 0 ? l.ri : c[0], l.ro >= 0 ? l.ro : c[1] === 'g' ? timerGlass() : c[1]]; };
+// Its font's size: its own × the tiles' for theirs (studio.py write_sketch: fscale)
+export function tpartFontScale(l) {
+  const s = screenOf(l.id);
+  const tiles = TIMER_TILE_PARTS.has(l.part) ? s?.layers.find((q) => q.type === 'tpart' && q.part === 'tiles')?.scale ?? 1 : 1;
+  return Math.round((l.scale ?? 1) * tiles * 1000) / 1000;
+}
+// Its numbers to the engine (studio.py tpart_numbers; timer.h tm_parts_read): p2 — which + 256 hidden, p3 — width % +
+// 1000 × height %, p — inner + 1 + 1000 × (outer + 1)
+export function tpartNumbers(l) {
+  const pct = (v) => Math.min(400, Math.max(20, Math.round((v ?? 1) * 100)));
+  const rad = (v) => Math.min(300, Math.max(-1, Math.round(v ?? -1))) + 1;
+  return { p2: Math.max(0, TIMER_PARTS.findIndex(([k]) => k === l.part)) + (l.hidden ? 256 : 0), p3: pct(l.sw) + 1000 * pct(l.sh),
+    p: rad(l.ri) + 1000 * rad(l.ro) };
+}
+// The page a part shows on: the one open if it is there, else its first
+export const tpartPage = (l, now) => { const pg = tpartOf(l)[2]; return pg.includes(now) ? now : pg[0]; };
+// Timer l of screen s gets every part it lacks, right after it (in TIMER_PARTS' order), each at its place
+export function setTimerParts(s, l) {
+  const tmp = { id: '', layers: [...s.layers] }, add = [];
+  for (const [part, name, , , cols] of TIMER_PARTS) {
+    if (s.layers.some((q) => q.type === 'tpart' && q.part === part)) continue;
+    const at = { part, name, scale: 1, sw: 1, sh: 1, ri: -1, ro: -1 };
+    ['color', 'color2', 'color3'].forEach((key, i) => { at[key] = cols[i] ? cols[i][1] : '#000000'; });
+    const q = newLayer('tpart', at, tmp);
+    tmp.layers.push(q), add.push(q);
+  }
+  const last = s.layers.reduce((at, q, i) => (q.type === 'tpart' ? i : at), s.layers.indexOf(l));
+  s.layers.splice(last + 1, 0, ...add);
+  return add.length;
+}
 export const AGENT_MOODS = {
   face: [['idle', 'Idle'], ['happy', 'Happy'], ['laugh', 'Laughing'], ['angry', 'Angry'], ['sad', 'Sad'], ['surprised', 'Surprised'],
     ['love', 'In love'], ['confused', 'Confused'], ['wink', 'Winking'], ['bored', 'Bored'], ['scared', 'Scared'], ['done', 'Done']],
@@ -413,7 +502,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, wface: 72, aodset: 73, talk: 74, wlink: 75, themeset: 76, tile: 77, media: 78 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, wface: 72, aodset: 73, talk: 74, wlink: 75, themeset: 76, timer: 77, tpart: 78, updset: 79, tile: 80, media: 81 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -498,6 +587,8 @@ FACE_PRESETS.pShiftFocus = { name: 'Focus', icon: 'focus', parts: [['shift', { n
 FACE_PRESETS.pShiftGlow = { name: 'Glow', icon: 'glow', parts: [['shift', { name: 'Glow', look: 'glow' }]] };
 FACE_PRESETS.pShiftLand = { name: 'Landing', icon: 'land', parts: [['shift', { name: 'Landing', look: 'land' }]] };
 // Dot flow with its face's parts (Big): the clock, the date, the weather, the battery — each its own layer
+FACE_PRESETS.pLuma = { name: 'Luma', icon: 'flow', parts: [['flow', { name: 'Luma', face: 'luma', parts: FLOW_PARTS_V,
+  scale: 1, speed: 165, ease_in: 30, ease_out: 74, dots: 45, pairing: 'elemsShort', avar: 'tide' }]] };
 FACE_PRESETS.pFlow = { name: 'Dot flow', icon: 'flow', parts: [['flow', { parts: FLOW_PARTS_V }], ...FLOW_FACE_PARTS.big.map((part) => ['fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }])] };
 // Pixel flow (29 Nov 2026, the stand "Пиксельные точки"): Dot flow of pixel letters — the user's own Minimal, motes, 178 /
 // 76 / 79, at its size 100 % (each dot on a pixel's middle: a size between whole pixels would blur them)
@@ -565,6 +656,7 @@ export const LOOK = ['size', 'weight', 'width', 'scale', 'spacing', 'radius', 'c
   'picture', 'weather', 'flight', 'palette', 'life', 'speed', 'density', 'replay', 'lang',  // (Dot morph's)
   'face', 'bg', 'pairing', 'parts', 'refill', 'ease_in', 'ease_out', 'dots', 'part', 'pfont', 'pdot', 'pfill', 'pbig', 'wview', 'wsky', 'plook', 'ptop', 'avar', 'atext', 'avoice', 'aqsize', 'aasize',
   'tempo',  // (Liquid and Focus')
+  'sw', 'sh', 'ri', 'ro',  // (Timer's parts: their stretch and corners)
   'tk_qsize', 'tk_asize', 'tk_tsize', 'tk_qside', 'tk_left', 'tk_right', 'tk_top', 'tk_bottom'];  // (the Agent's)  // (Dot flow's; speed — Dot morph's too)  // what a layer copies from its kind (Pomodoro's settings too)
 export const TEXTS = ['text', 'subtitle', 'icon'];  // and its text (a new layer only: "HaloWatch look" keeps it)
 // The gallery: a screen with any of these is a list, in the order of its layers (gallery.h); a tap on these opens
@@ -579,7 +671,7 @@ export const ICONS = {
   volume: 0xF028, contrast: 0xF042, gamepad: 0xF11B, camera: 0xF030, coffee: 0xF0F4, run: 0xF70C, snow: 0xF2DC,
   drop: 0xF043, cloud: 0xF0C2, fire: 0xF06D, star: 0xF005, bulb: 0xF0EB, car: 0xF1B9, plane: 0xF072, stopwatch: 0xF2F2,
   image: 0xF03E, chat: 0xF086, wrench: 0xF0AD, lock: 0xF023, menu: 0xF0C9, tv: 0xF26C, mic: 0xF130,
-  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9,
+  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9, download: 0xF019,
 };
 // The Android 16 transition (lib/Halo: halo_nav_open) — a card's link
 export const A16 = { name: 'Push', sub: 'as on HaloWatch: the screen comes in from the right growing from 0.8, the gallery shrinks to 0.85, moves left and dims' };
@@ -615,15 +707,38 @@ export const FUNCTIONS = {
   // Theme (theme.h; the passport's functions list: the 2.06): the whole interface in one colour at its brightness (%);
   // a schedule — from / to in minutes of the day, the days a bit each (bit 0 — Sunday)
   theme: { name: 'Theme', on: false, color: '#FF453A', bright: 100, sched: false, from: 1080, to: 360, days: 127 },
+  // Language (lang.h, 14 Dec 2026): the words on the board's screen — on: Russian, off: English; a layer's own
+  // Language (its "words": 'en' / 'ru') wins for its words
+  lang: { name: 'Language', on: false },
 };
+// The words' language as the firmware takes it (lang.h; studio.py lang_bits — the same): a bit a kind of layer — its
+// words in Russian (any of its layers in Russian: its own Language, else the project's), bit 127 — the project's own
+// (the words of no layer); the parts' words are their app's. -> 32 hex digits
+export const WORDS_OWNER = { tpart: 'timer', vpart: 'vacuum', fpart: 'flow' };
+// Kinds that spoke Russian before Language came (Liquid / Focus): Russian unless their layer says EN
+export const RU_FIRST = new Set(['shift']);
+export function langBits(project) {
+  const ru = !!project.functions?.lang?.on, bits = new Uint8Array(16), set = (k) => { bits[k >> 3] |= 1 << (k & 7); };
+  const seen = new Map();
+  for (const s of project.screens || []) for (const l of s.layers || []) {
+    const kind = WORDS_OWNER[l.type] || l.type, own = l.words === 'ru' || (l.words !== 'en' && (ru || RU_FIRST.has(kind)));
+    if (KIND_INDEX[kind] !== undefined) seen.set(kind, (seen.get(kind) || false) || own);
+  }
+  for (const [kind, k] of Object.entries(KIND_INDEX)) if (seen.has(kind) ? seen.get(kind) : ru) set(k);
+  if (ru) set(127);
+  return [...bits].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)
 export const ZONES = [
-  ['New York', 'America/New_York'], ['Chicago', 'America/Chicago'], ['Denver', 'America/Denver'],
-  ['Los Angeles', 'America/Los_Angeles'], ['London', 'Europe/London'], ['Berlin', 'Europe/Berlin'], ['Kyiv', 'Europe/Kyiv'],
-  ['Moscow', 'Europe/Moscow'], ['Dubai', 'Asia/Dubai'], ['Tokyo', 'Asia/Tokyo'], ['Sydney', 'Australia/Sydney'], ['UTC', 'UTC'],
+  ['Auto', 'AUTO'], ['New York', 'America/New_York'], ['Chicago', 'America/Chicago'], ['Denver', 'America/Denver'],
+  ['Los Angeles', 'America/Los_Angeles'], ['London', 'Europe/London'], ['Paris', 'Europe/Paris'],
+  ['Berlin', 'Europe/Berlin'], ['Warsaw', 'Europe/Warsaw'], ['Kyiv', 'Europe/Kyiv'],
+  ['Moscow', 'Europe/Moscow'], ['Istanbul', 'Europe/Istanbul'], ['Dubai', 'Asia/Dubai'],
+  ['Almaty', 'Asia/Almaty'], ['Bangkok', 'Asia/Bangkok'], ['Singapore', 'Asia/Singapore'],
+  ['Tokyo', 'Asia/Tokyo'], ['Sydney', 'Australia/Sydney'], ['UTC', 'UTC'],
 ];
-export const TIME = { zone: 'New York', h24: false };
+export const TIME = { zone: 'Auto', h24: false };
 // The project's swipes (project.swipe; idea and first code — dimonmontana, PR #4), on every board: 'up' (none — as before)
 // — the gallery by a swipe up on the home screen, back down from the top edge; 'side' — by a swipe to the left anywhere
 // on it, back to the right from the left edge (as every screen's back), and a screen opened by a tap on the home screen
@@ -661,7 +776,9 @@ export function zoneShift(name) {
   return v;
 }
 function zoneShiftNow(name) {
-  const iana = (ZONES.find(([n]) => n === name) || ZONES[0])[1], now = new Date();
+  const entry = ZONES.find(([n]) => n === name) || ZONES[0];
+  if (!entry || entry[0] === 'Auto' || entry[1] === 'AUTO') return 0;
+  const iana = entry[1], now = new Date();
   try {
     if (!zoneFormats.has(iana)) zoneFormats.set(iana, new Intl.DateTimeFormat('en-US', {
       timeZone: iana, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
@@ -701,9 +818,10 @@ export const vacuumPaged = (s) => !!s && s.layers.some((l) => l.type === 'vacuum
 // The Agent's screen (talk.h): two pages, each a still moment of the talk — the question heard, the answer given
 export const TALK_PAGES = ['Question', 'Answer'];
 export const talkPaged = (s) => !!s && s.layers.some((l) => l.type === 'talk');
-export const paged = (s) => weatherPaged(s) || stepsPaged(s) || vacuumPaged(s) || talkPaged(s);
-export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PAGES.length : vacuumPaged(s) ? VACUUM_PAGES.length : talkPaged(s) ? TALK_PAGES.length : 1);
-export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : vacuumPaged(s) ? VACUUM_PAGES[vacuumOrder(s)[k]] : talkPaged(s) ? TALK_PAGES[k] : '') || `Page ${k + 1}`;
+export const timerPaged = (s) => !!s && s.layers.some((l) => l.type === 'timer' && !l.hidden);  // (timer.h: its screens, TIMER_PAGES)
+export const paged = (s) => weatherPaged(s) || stepsPaged(s) || vacuumPaged(s) || talkPaged(s) || timerPaged(s);
+export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PAGES.length : vacuumPaged(s) ? VACUUM_PAGES.length : talkPaged(s) ? TALK_PAGES.length : timerPaged(s) ? TIMER_PAGES.length : 1);
+export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : vacuumPaged(s) ? VACUUM_PAGES[vacuumOrder(s)[k]] : talkPaged(s) ? TALK_PAGES[k] : timerPaged(s) ? TIMER_PAGES[k] : '') || `Page ${k + 1}`;
 // talk.h's own margins and top size at this screen's size (TK_K, TK_KH: the 2.06 wide's mockup, 502 × 410, in proportion)
 export function talkDefault(key) {
   const K = TW / 502, KH = TH / 410, left = TW / 2 - 195 * K;
@@ -730,6 +848,21 @@ export const span = (s) => (paged(s) ? TW + (pagesOf(s) - 1) * PAGE_STEP : TW); 
 // A copy of a ready project from the YouTube tab ("from": "youtube/<id>", studio.py youtube_use): what is in it can be
 // moved, changed and removed, nothing new added — the build checked on the real board (start.js: ytPage)
 export const fromYoutube = () => /^youtube\//.test(state.project?.from || '');
+// What such a copy can add (12 Dec 2026, the user's word): only what the ready project itself has — its layers, screens
+// and functions (panels.js: fits, sysRows), so a viewer can bring back what they removed, never something new. The ready
+// project as it is in studio/youtube/<id>/ (studio.py /api/youtube/project), read with the copy; null — not a copy
+export const yt = { kit: null };
+async function fetchKit(p) {
+  yt.kit = null;
+  if (!/^youtube\//.test(p.from || '')) return;
+  try {
+    const r = await fetch(`/api/youtube/project?p=${encodeURIComponent(p.from.slice(8))}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const k = await r.json();
+    dropUnknown(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k);
+    yt.kit = k;
+  } catch (e) { /* no kit: the palette stays as it was without one (nothing offered) */ }
+}
 export const state = { pid: 'main', project: null, rev: 0, sel: null, screen: 'face', page: 0, mode: 'edit', view: { x: 0, y: 0, z: 1 } };
 
 const listeners = new Set();
@@ -740,6 +873,11 @@ export function on(fn) {
 // 'screen' (another active screen), 'mode', 'view'
 export function emit(what) {
   if (state.project) PAGES = citiesOf().length;
+  if (state.pid && (what === 'screen' || what === 'select')) {
+    try {
+      localStorage.setItem('popka.ui.' + state.pid, JSON.stringify({ screen: state.screen, page: state.page, sel: state.sel }));
+    } catch (e) { /* no storage */ }
+  }
   for (const fn of listeners) fn(what);
 }
 
@@ -944,7 +1082,13 @@ export function newLayer(type, at, screen = activeScreen()) {
     return Object.assign(layer, BOARD.looks?.[type], mine);
   }
   if (at) Object.assign(layer, at);
-  Object.assign(layer, BOARD.looks?.[type]);  // (this screen's sizes win over a piece's watch-sized ones)
+  // (this screen's sizes win over a piece's watch-sized ones; a clock look's own colors stay — the board's color2 is
+  // the plain clock's, and over Flip's cards, LCD's dark segments, Neon's minutes it made them all cream)
+  const own = BOARD.looks?.[type];
+  if (type === 'sclock' && at?.look && own) {
+    const { color, color2, color3, ...sizes } = own;
+    Object.assign(layer, sizes);
+  } else Object.assign(layer, own);
   Object.assign(layer, lookSizes(type, layer.look));  // (a weather widget's own sizes in its layout: wxlooks)
   if (!at || !('dx' in at)) Object.assign(layer, BOARD.places?.[type]);  // (where it stands when not dropped somewhere)
   return layer;
@@ -1078,10 +1222,13 @@ export const SECTIONS = {
   recorder: { text: 'Recorder', subtitle: 'record and play back', icon: 'mic', color: '#F28B82' },
   pomodoro: { text: 'Pomodoro', subtitle: 'focus timer', icon: 'stopwatch', color: '#FF6B4A' },
   vacuum: { text: 'Vacuum', subtitle: 'robot vacuum', icon: 'house', color: '#FFB547' },
+  timer: { text: 'Timer', subtitle: 'countdown', icon: 'stopwatch', color: '#FF9F43' },
   phone: { text: 'Phone', subtitle: 'pair and status', icon: 'phone', color: '#7FD49B' },
   wlink: { text: 'Watch', subtitle: 'find and connect', icon: 'clock', color: '#8FB6FF' },
   themeset: { text: 'Theme', subtitle: 'one colour', icon: 'moon', color: '#FF8A80', tile: 'Theme',
     sub: 'Theme on the watch: One colour on or off, Schedule, From, To, Days' },
+  updset: { text: 'Update', subtitle: 'over Wi-Fi', icon: 'download', color: '#8FD8D2', tile: 'Update',
+    sub: 'Update on the watch: the firmware, the studio\'s Wi-Fi, Slide to update' },
   aodset: { text: 'Always On', subtitle: 'settings', icon: 'moon', color: '#D7AEFB', tile: 'Always On',
     sub: 'Always On on the watch: After, Brightness, Dark if still, Wake up, Back to face, Burn-in shift, Cover to sleep' },
   video: { text: 'Video', subtitle: 'clips from the card', icon: 'play', color: '#8FB6FF' },
@@ -1162,7 +1309,7 @@ export const sectionPart = partOf;
 // user's word — the Phone switch of System → App and the Always On switch put theirs there too); made the first time
 // one comes; Display first in Settings, Brightness first in Display (panels.js toGallery)
 export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'], phone: ['General'] }
-  : POPKAWATCH ? { display: ['Settings', 'Display'], aodset: ['Settings', 'Display'], themeset: ['Settings', 'Display'], phone: ['Settings'] } : {};
+  : POPKAWATCH ? { display: ['Settings', 'Display'], aodset: ['Settings', 'Display'], themeset: ['Settings', 'Display'], phone: ['Settings'], updset: ['Settings'] } : {};
 const SUB_GALLERIES = {
   General: { text: 'General', subtitle: 'all settings', icon: 'gear', color: '#A8C7FA' },
   Display: POPKAWATCH ? { text: 'Display', subtitle: 'brightness, always on', icon: 'tv', color: '#A4A7F9' }
@@ -1219,8 +1366,8 @@ export function gamesGallery(g, key = null) {
 const firstCard = (g) => listed(g).filter((l) => l.type === 'title').length;
 export function addSection(g, kind, key = null) {
   const d = SECTIONS[kind], live = !ROUND && kind === 'wxscreen';
-  // (Power made by About already: the new card opens that one)
-  const own = kind === 'charge' && screens().find((s) => s.layers.some((l) => l.type === 'charge'));
+  // (Power made by About already, or an unlinked singleton app screen: the new card opens that one)
+  const own = (kind === 'charge' || KINDS[kind]?.fixed) && screens().find((s) => s.layers.some((l) => l.type === kind));
   if (!own && screens().length + (kind === 'radio' && ROUND ? RADIO_SCREENS.length : 0) >= MAX_SCREENS) return null;  // (the round Radio: 4 screens)
   const card = newLayer('card', null, g);
   Object.assign(card, { name: d.text, text: d.text, subtitle: d.subtitle, icon: d.icon, color: d.color });
@@ -1237,6 +1384,8 @@ export function addSection(g, kind, key = null) {
     for (const [type, look] of sectionParts(kind).map(partOf)) scr.layers.push(newLayer(type, look, scr));
     const vac = scr.layers.find((l) => l.type === 'vacuum');
     if (vac) setVacuumParts(scr, vac);  // (Vacuum: its three pages, each element a part layer)
+    const tmr = scr.layers.find((l) => l.type === 'timer');
+    if (tmr) setTimerParts(scr, tmr);  // (Timer: its screens, each element a part layer)
     p.screens.push(scr);
     if (kind === 'radio' && ROUND) {  // (its other screens to the right of it on the map, linked: STATIONS, a folder, VOLUME; a rectangle's — one screen)
       const made = {};
@@ -1423,6 +1572,7 @@ export function select(sel) {
   if (sel && sel.type === 'layer') {  // (Vacuum's part: its page shows)
     const l = layerById(sel.id);
     if (l?.type === 'vpart' && vpartPage(l) >= 0) page = vpartPage(l);
+    if (l?.type === 'tpart') page = tpartPage(l, scr && scr.id === state.screen ? state.page : -1);  // (Timer's part: a page it is on)
   }
   if (scr && page === null && scr.id !== state.screen && vacuumPaged(scr)) page = vacuumOrder(scr).indexOf(0);  // (Vacuum: on its status)
   if (scr && scr.id !== state.screen) state.screen = scr.id, state.page = page ?? 0, emit('screen');
@@ -1553,6 +1703,14 @@ function vacuumParts(p) {
   return n;
 }
 
+// A Timer made before its parts (12 Dec 2026): its parts after it, each a layer — how many screens changed
+function timerParts(p) {
+  let n = 0;
+  for (const s of p.screens)
+    for (const l of s.layers.filter((q) => q.type === 'timer')) n += setTimerParts(s, l) ? 1 : 0;
+  return n;
+}
+
 // The project pid (false — there is no such project)
 async function fetchProject(pid) {
   const r = await fetch(`/api/project?p=${pid}`, { cache: 'no-store' });
@@ -1568,7 +1726,19 @@ async function fetchProject(pid) {
     }
   }
   state.screen = p.screens[0].id;
-  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + talkScreen(p)) save();
+  await fetchKit(p);
+  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p)) save();
+  state.page = 0;
+  state.sel = null;
+  try {
+    const ui = JSON.parse(localStorage.getItem('popka.ui.' + pid) || 'null');
+    if (ui && typeof ui === 'object') {
+      if (ui.screen && p.screens.some((s) => s.id === ui.screen)) state.screen = ui.screen;
+      if (Number.isInteger(ui.page) && ui.page >= 0) state.page = ui.page;
+      if (ui.sel && typeof ui.sel === 'object') state.sel = ui.sel;
+    }
+  } catch (e) { /* no storage */ }
+  fixSelection();
   try { localStorage.setItem('popka.project', pid); } catch (e) { /* not kept: the newest one next time */ }
   return true;
 }

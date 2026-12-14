@@ -7,6 +7,8 @@
 // The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)
 #define FN_WIFISCAN 1
 #define FN_MEDIA 0
+// Update mode (updmode.h): a PopkaWatch project loads over Wi-Fi through the updater in the other app slot
+#define FN_UPDATER 0
 #define FN_BT 0
 // The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every
 // FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;
@@ -16,7 +18,7 @@
 #define FN_BEACON 0  // the beacon between the visits (beacon.h): 1 — Saver
 #define FN_WX_EVERY 15
 #define FN_WX_FACE 0
-#define TZ "EST5EDT,M3.2.0,M11.1.0"  // New York
+#define TZ "<+03>-3"  // Auto
 #define CLOCK_24H 0
 // The clocks of sixteen looks (sclock.h): a bit a look the project has (none — not in the firmware)
 #define FN_SCLOCK 0x0000
@@ -45,3 +47,6 @@
 #define FN_TALK 0
 // A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room
 #define FN_RECEIVER 0
+// The words' language (lang.h): 1 — some are Russian; a bit a kind of layer (FL_*), bit 127 — the project's own
+#define FN_LANG 0
+#define FN_LANG_RU {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}

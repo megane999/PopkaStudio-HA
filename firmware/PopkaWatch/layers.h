@@ -36,9 +36,11 @@
 #define FN_POMODORO 0
 #define FN_VACUUM 0
 #define FN_PHONE 0
+#define FN_TIMER 0
 #define FN_WLINK 0
 #define FN_AODSET 0
 #define FN_THEMESET 0
+#define FN_UPDSET 0
 #define FN_VIDEO 0
 // The Radio (radio.h, radio_net.h): only with its layer — it needs Wi-Fi (on with it) and not Bluetooth
 #define FN_RADIO 0
@@ -62,8 +64,8 @@
 #define FN_PARROT 0
 static const HaloImage *const icons0[4] = {&icons0_partly, &icons0_sun, &icons0_cloud, &icons0_rain};
 // Live (live.h): what this firmware has, for the editor's Live to check its project against
-#define LIVE_SHAPE "6a45ea9d"
-#define LIVE_MAP "face=date1:0:0eb6,clock1:1:858e,weather1:2:0fd8"
+#define LIVE_SHAPE "6e65c4f8"
+#define LIVE_MAP "face=date1:0:6145,clock1:1:858e,weather1:2:0fd8"
 
 // Watch face — the home
 static FaceLayer screen0_layers[] = {

@@ -1,6 +1,7 @@
 // Waveshare ESP32-S3-Touch-AMOLED-1.75C: the numbers every part of Halo needs to know about this board.
 // The same port runs the 1.75 (-B, -G), the 2.06 (-DHALO_BOARD_AMOLED206: a 410 × 502 rounded rectangle, the same
-// CO5300 panel chip) and the 1.8 V2 (-DHALO_BOARD_AMOLED18: 368 × 448, CO5300 too): their differences below.
+// CO5300 panel chip), the 1.8 V2 (-DHALO_BOARD_AMOLED18: 368 × 448, CO5300 too) and the round 1.43C
+// (-DHALO_BOARD_AMOLED143C: the 1.75C's 466 × 466 and its panel chip, mounted the other way up): their differences below.
 #pragma once
 
 #if defined(HALO_BOARD_AMOLED206) && defined(HALO_LANDSCAPE)
@@ -17,20 +18,6 @@
 #elif defined(HALO_BOARD_AMOLED18)
 #define HALO_W 368
 #define HALO_H 448
-#elif defined(HALO_RECT_ROUND)
-// The round 1.75 (-G) as the 2.06 held wide, inside its circle (-DHALO_RECT_ROUND, 6 Dec 2026, the user's word: the 2.06's
-// PopkaWatch as it is, not re-laid for the round; web/mockups/round175g-rect.html): a 420 × 342 screen — 0.84 of the
-// 2.06's 502 × 410, its glass's corners R114 × 0.84 = R95 touching the circle (scale ≤ 0.837: the corner arcs' centres
-// within 233 − R of the middle). The panel's window is moved into the middle (HALO_PANEL_DX, HALO_PANEL_Y: even, as the
-// panel wants a window's start; 342 rows — even, its end odd); the rest of the circle stays black. No turning: the
-// panel is square, everything as the 2.06 held wide but its own pixels
-#define HALO_W 420
-#define HALO_H 342
-#define HALO_PANEL_W 466  // the panel's own columns and rows (all of it is cleared at the start)
-#define HALO_PANEL_H 466
-#define HALO_PANEL_DX 22  // our column 0 on the panel (centred: (466 − 420) / 2 = 23, even — 22)
-#define HALO_PANEL_Y 62   // our row 0 on the panel ((466 − 342) / 2)
-#define HALO_GLASS_R 95
 #else
 #define HALO_W 466
 #define HALO_H 466
@@ -55,7 +42,7 @@
 #define HALO_PANEL_H HALO_H
 #endif
 #ifndef HALO_PANEL_DX
-#define HALO_PANEL_DX 0  // where our screen starts on the panel (only the rect inside the round moves it)
+#define HALO_PANEL_DX 0  // where our screen starts on the panel (none moves it now: the 1.75 G's rect in round is gone)
 #define HALO_PANEL_Y 0
 #endif
 #define HALO_ROWS 16                                // строк в пачке
@@ -66,6 +53,26 @@
 // bands are numbered in the panel's rows (halo_frame.cpp): band b is the panel's rows b·16 …, our rows H − 16(b+1) …,
 // so they still go in the order of its pass and can race it or follow it
 #define HALO_UPSIDE 1
+#define HALO_PASS_UP 1  // the panel's pass runs up our rows: the bands are numbered in its rows (halo_frame.cpp)
+#endif
+#if defined(HALO_BOARD_AMOLED143C) && !defined(__EMSCRIPTEN__)
+// The 1.43C's glass is the 1.75C's kind mounted the other way up. Its panel is told to turn the picture (MADCTL:
+// MY | MX — "row / column address increment: decreasing", the CO5300's datasheet; Waveshare's examples do the same), so a
+// band goes out as it was drawn, to our own columns and rows — nothing is turned here, unlike HALO_UPSIDE. But that only
+// maps the addresses: the pass still runs over the panel's own rows — our rows from the bottom up. So the bands are
+// numbered in the panel's rows, as for HALO_UPSIDE, to race the pass or follow it (seen on the board, 8 Dec 2026:
+// stripes running sideways over the whole screen are whole this way, and cut in two with the bands top down)
+#define HALO_PANEL_MADCTL 0xC0
+#define HALO_PASS_UP 1
+// Inside a band the rows still go out in our order — for the panel's pass, the last row first (HALO_UPSIDE turns the
+// pixels: there the band's first row of the pass is sent first). So a band written ahead of the pass must be all out
+// before the pass reaches it, not just begun (halo_frame.cpp fits_ahead)
+#define HALO_BAND_ROWS_BACK 1
+#endif
+#if defined(HALO_BOARD_AMOLED143C)
+// No power chip on the 1.43C: nothing measures USB's or the system's voltage, or a chip's temperature. The firmware's
+// Power and Temperature screens show what the board does know (firmware/PopkaWatch/device.h)
+#define HALO_NO_POWER_CHIP 1
 #endif
 #if defined(HALO_LANDSCAPE) && !defined(__EMSCRIPTEN__)  // (the studio's page engine reads this file too: its bands are
                                                          // still rows — with 8 its damage table overflowed, 26 Nov 2026)
@@ -84,9 +91,9 @@
 #define HALO_PX(c) __builtin_bswap16(c)            // a pixel in memory: the panel takes the high byte first
 #define HALO_CPU_MHZ 240
 #define HALO_TLS __thread
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_RECT_ROUND)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
 #define HALO_COMPACT 1  // a small rectangle: screens are laid out from HALO_W and HALO_H (the WT32's tall layouts) …
-#if defined(HALO_LANDSCAPE) || defined(HALO_RECT_ROUND)  // held wide: the small rectangle's wide layouts (the WT32 held wide) …
+#if defined(HALO_LANDSCAPE)  // held wide: the small rectangle's wide layouts (the WT32 held wide) …
 #define HALO_WATCH_WIDE 1  // … but a watch held wide: its own of some screens (*_rect.h, branches HALO_WATCH_WIDE;
                            // web/mockups/watch206-wide.html)
 #else

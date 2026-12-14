@@ -39,21 +39,35 @@ static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth)
 #if HAS_AODSET
       case FL_AODSET: {  // Always On: after how long, or Off
         const int t = pw_ao_get(AO_IDLE);
-        if (!pw_ao_get(AO_ON)) snprintf(out, n, "Off");
-        else if (t % 60 == 0) snprintf(out, n, "%d m", t / 60);
-        else snprintf(out, n, "%d s", t);
+        if (!pw_ao_get(AO_ON)) snprintf(out, n, "%s", TR(FL_CARD, "Off", "Выкл"));
+        else if (t % 60 == 0) snprintf(out, n, TR(FL_CARD, "%d m", "%d мин"), t / 60);
+        else snprintf(out, n, TR(FL_CARD, "%d s", "%d с"), t);
         return;
       }
 #endif
+#if HAS_UPDSET
+      case FL_UPDSET:  // Update: the firmware's version
+        updset_value(out, n);
+        return;
+#endif
 #if HAS_THEMESET
       case FL_THEMESET:  // Theme: on now, or waiting for its hour
-        snprintf(out, n, "%s", th_on ? "On" : th_sched ? "Auto" : "Off");
+        snprintf(out, n, "%s", th_on ? TR(FL_CARD, "On", "Вкл") : th_sched ? TR(FL_CARD, "Auto", "Авто") : TR(FL_CARD, "Off", "Выкл"));
         return;
 #endif
 #if HAS_POMODORO
       case FL_POMODORO: {
         const int s = (int)((pm_left() + 999) / 1000);
         snprintf(out, n, "%d:%02d", s / 60, s % 60);
+        return;
+      }
+#endif
+#if HAS_TIMER
+      case FL_TIMER: {  // the running timer's time left; none — a dash
+        const int64_t s = (tm_left() + 999) / 1000;
+        if (!tm_on) snprintf(out, n, "\xE2\x80\x94");
+        else if (s >= 3600) snprintf(out, n, "%d:%02d", (int)(s / 3600), (int)(s / 60 % 60));
+        else snprintf(out, n, "%d:%02d", (int)(s / 60), (int)(s % 60));
         return;
       }
 #endif

@@ -48,6 +48,7 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
 #endif
 
+#include "lang.h"     // the words in English or Russian: the project's language, a layer's own (TR)
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
 #if __has_include("mqtt_net.h")
 #include "mqtt_net.h"  // the broker and the entities picked in the editor — the build copy only, never in git
@@ -79,6 +80,7 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #else
 #define HAS_BOOTS 0
 #endif
+#include "updmode.h"  // Update mode: the way into the updater in the other slot, and a firmware on trial (FN_UPDATER)
 
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first
@@ -98,6 +100,9 @@ static void update(float dt) {
 #endif
   halo_nav_update(dt);   // the face, the gallery, the screens open over them, the transitions, the ways back
   power_lock_layout();   // the lock at the top — over everything
+#if HAS_TIMER
+  timer_over_layout(pw_amb.x, pw_aod_way, pw_view);  // Time's up over everything; Always On's line along the glass
+#endif
   ota_layout();          // a new firmware coming over Wi-Fi: "Updating" over everything
   st_layout();           // the weather station's screen (station.h) — over everything
 }
@@ -105,6 +110,9 @@ static void update(float dt) {
 static void draw() {  // both cores, each its part of a band
   halo_nav_draw();
   power_lock_draw();
+#if HAS_TIMER
+  timer_over_draw();
+#endif
   ota_draw();
   st_draw();
 #if HAS_THEME
@@ -113,6 +121,7 @@ static void draw() {  // both cores, each its part of a band
 }
 
 void setup() {
+  um_begin();  // (first: a start that keeps failing goes into the updater before anything else can fail)
 #if !defined(HALO_ROUND) && !defined(__EMSCRIPTEN__)
   layers_alloc();  // (layers.h: this board's PSRAM is in the heap only now)
 #endif
@@ -197,6 +206,7 @@ void loop() {
   wxb_tick();     // the weather from the station: the start's exchange
   st_tick();      // the weather station: its Bluetooth, the watch's requests
   rx_tick();      // the room's receiver: its start, who is home
+  um_tick();  // Update mode: the new firmware's trial, BOOT held
   settings_poll();  // Display's brightness and the battery's history into flash
 #if HAS_THEME
   theme_poll();  // (Theme's switch and schedule, changed on the watch: into flash)

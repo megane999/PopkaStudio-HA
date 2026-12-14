@@ -33,7 +33,7 @@ import sys
 import urllib.request
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features as pil_features
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "tools/fonts")
@@ -66,7 +66,8 @@ def pack4(a4):
     return bits.flatten().tolist(), ext
 
 
-TNUM = ["tnum"] if pil_features.check("raqm") else None  # a digit: the font's own tabular one, if it has it (Google Sans Flex: 1 is 37 wide, its tabular one 64); a Pillow built without libraqm can't ask — each digit keeps its width and is centred in the cell below
+# Tabular digits via "tnum" require libraqm in Pillow; without it, fall back to None (each digit is still centered in `cell`).
+TNUM = ["tnum"] if features.check("raqm") else None
 
 
 def render_glyph(font, ch, features=None):

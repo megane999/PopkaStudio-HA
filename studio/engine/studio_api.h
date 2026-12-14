@@ -25,7 +25,7 @@ static FaceRun st_run[ST_SCREENS][ST_LAYERS];
 static FaceScreen st_screens[ST_SCREENS];
 static std::vector<const HaloFont *> st_fonts;
 static std::vector<const HaloImage *const *> st_icons;
-static char st_text[ST_SCREENS][ST_LAYERS][3][40];  // the gallery's text: the title, the line under it, the icon
+static char st_text[ST_SCREENS][ST_LAYERS][3][80];  // the gallery's text: the title, the line under it, the icon (studio.py TEXT_LEN 80)
 static char st_long[ST_SCREENS][ST_LAYERS][192];     // the title's room: Dot morph's text — 60 letters of Cyrillic (MO_TXT)
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
 static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_MEDIA * 2 + 2], st_radii[ST_LAYERS * 2];
@@ -66,6 +66,9 @@ static void pinned_update(float dt) {
 #endif
 #if HAS_VACUUM
   if (st_pin >= 0 && st_pin < face_scr_n) vacuum_pin_page(face_scr[st_pin], st_page);  // (Vacuum's Pages: its own pager)
+#endif
+#if HAS_TIMER
+  if (st_pin >= 0 && st_pin < face_scr_n) timer_pin_page(face_scr[st_pin], st_page);  // (Timer's screens: a page each)
 #endif
   if (st_pin >= 0 && st_pin < face_scr_n) {  // (its own count: the Weather screen — the cities, the Steps screen — 2)
     const int pg = min(st_page, screen_pages(face_scr[st_pin]) - 1);
@@ -196,8 +199,14 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
       S.layers[i] = L;
       if (fresh) face_layer_build(S, i);
     }
+    for (int i = n; i < was; i++) face_layer_clear(S.run[i]);
     S.n = n;
     gal_rebuild(S);
+  }
+  const int old_ns = first ? 0 : face_scr_n;
+  for (int s = ns; s < old_ns; s++) {
+    for (int i = 0; i < st_screens[s].n; i++) face_layer_clear(st_screens[s].run[i]);
+    st_screens[s].n = 0;
   }
   face_scr = st_screens, face_scr_n = ns;
   if (face_over >= ns) halo_nav_back();  // the screen open over the face is gone
@@ -237,6 +246,26 @@ EMSCRIPTEN_KEEPALIVE void studio_clock(int h24, int shift) {
   const bool still = fc_still;
   fc_still = true, face_tick(0), fc_still = still;  // (at once, without rolling)
   wx_fill(false);
+  halo_damage_all();
+}
+
+// The words' language (lang.h; the editor's System → Language and the layers' own): 32 hex digits — a bit a kind of
+// layer (bit 127 — the project's own), as studio.py writes FN_LANG_RU. engine.js sends the layers again after it: every
+// layer is made anew (its words in the new language)
+EMSCRIPTEN_KEEPALIVE void studio_lang(const char *hex) {
+  for (int i = 0; i < 16; i++) {
+    unsigned v = 0;
+    sscanf(hex + i * 2, "%2x", &v);
+    lang_ru_bits[i] = (uint8_t)v;
+  }
+  for (int s = 0; s < face_scr_n && face_scr == st_screens; s++) {  // (all built anew by the next studio_set)
+    for (int i = 0; i < st_screens[s].n; i++) face_layer_clear(st_screens[s].run[i]);
+    st_screens[s].n = 0;
+  }
+  fc_min = fc_hour = fc_yday = -1, wx_clock_h = -1, fc_check = true;  // the clock, the date and the arc — again
+#if HAS_STEPS
+  steps_show(fc_steps);  // (its thousands: 6,233 or 6 233)
+#endif
   halo_damage_all();
 }
 
@@ -389,6 +418,9 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_WFACE * 2] = CX, st_bases[FL_WFACE * 2 + 1] = CY;  // (a watch face's part, wface.h: by the screen's middle)
   st_bases[FL_AODSET * 2] = CX, st_bases[FL_AODSET * 2 + 1] = CY;  // (Always On's settings, aodset.h: the whole screen)
   st_bases[FL_THEMESET * 2] = CX, st_bases[FL_THEMESET * 2 + 1] = CY;  // (Theme's, themeset.h: the same)
+  st_bases[FL_UPDSET * 2] = CX, st_bases[FL_UPDSET * 2 + 1] = CY;  // (Update's, updset.h: the same)
+  st_bases[FL_TIMER * 2] = CX, st_bases[FL_TIMER * 2 + 1] = CY;  // (Timer, timer.h: the whole screen)
+  st_bases[FL_TPART * 2] = CX, st_bases[FL_TPART * 2 + 1] = CY;  // (Timer's parts: each where Timer has it, timer.h)
   st_bases[FL_TILE * 2] = CX, st_bases[FL_TILE * 2 + 1] = CY;  // (a device of the house, tile.h: by the screen's middle)
   st_bases[FL_MEDIA * 2] = CX, st_bases[FL_MEDIA * 2 + 1] = CY;  // (the media player, media.h: the same)
   st_bases[FL_AGENT * 2] = CX, st_bases[FL_AGENT * 2 + 1] = CY;  // (the agent, agent.h: by the screen's middle)
@@ -426,6 +458,15 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
 #endif
   for (int k = FL_DEVCARD; k <= FL_CHARGE; k++) st_bases[k * 2] = st_bases[k * 2 + 1] = CX;
   return st_bases;
+}
+
+// Try: which of Timer's pages the watch shows (timer.h TV_*; -1 — no Timer); its switch follows it
+EMSCRIPTEN_KEEPALIVE int studio_timer_view() {
+#if HAS_TIMER
+  return tm_view();
+#else
+  return -1;
+#endif
 }
 
 // The screen on top now: -1 — the face, -2 — a stub (a card without a link: studio_stub — its title); Try shows it

@@ -265,7 +265,7 @@ extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS — the watch held w
 #else
 #define RW_HMAX RW_COLS
 #endif
-static char ww_deg[WX_MAX][RW_HMAX][8], ww_hour[RW_HMAX][8];
+static char ww_deg[WX_MAX][RW_HMAX][8], ww_hour[RW_HMAX][16];  // («Сейчас»: 12 bytes)
 static float ww_deg_mid;
 static uint8_t ww_kind(int page, int j) {  // (j: hours from now)
   const WxDay d = wx_day(page);
@@ -276,12 +276,13 @@ static uint8_t ww_kind(int page, int j) {  // (j: hours from now)
   if (time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
   return c.hk[k + j < WX_AHEAD ? k + j : WX_AHEAD - 1];
 }
+static char ww_now_h[8];  // this hour ("09:00"): the rows' first in Russian («Сейчас» is wider than their hours' column)
 static void ww_fill(int page, int n = RW_COLS, int step = 1) {
   const WxCity &c = wx_city[page];
   int k = 0;
   if (c.t0 && time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
   snprintf(ww_deg[page][0], 8, "%s", wx_now_s[page]);
-  strcpy(ww_hour[0], "Now");
+  strlcpy(ww_hour[0], TR(FL_HOURLY, "Now", "Сейчас"), sizeof(ww_hour[0]));
   int h = 12;
   if (halo_clock_valid()) {
     const time_t now = time(nullptr);
@@ -289,10 +290,11 @@ static void ww_fill(int page, int n = RW_COLS, int step = 1) {
     localtime_r(&now, &t);
     h = t.tm_hour;
   }
+  snprintf(ww_now_h, sizeof ww_now_h, "%02d:00", h);
   for (int j = 1; j < n; j++) {
     const int hh = (h + j * step) % 24;
-    if (fc_h24) snprintf(ww_hour[j], 8, "%02d:00", hh);
-    else snprintf(ww_hour[j], 8, "%d%s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
+    if (fc_h24 || lang_ru(FL_HOURLY)) snprintf(ww_hour[j], sizeof(ww_hour[j]), "%02d:00", hh);
+    else snprintf(ww_hour[j], sizeof(ww_hour[j]), "%d%s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
   }
   for (int j = 1; j < n; j++) {
     const int q = k + j * step;
@@ -444,11 +446,19 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
   WxRun &w = R.pg[page];
   const float s = P.s, k = P.k * a;
   switch (L.kind) {
-    case FL_CITY:
+    case FL_CITY: {
+#ifdef HALO_WATCH_WIDE  // the city is the screen's name: the top line's (apphead.h) — the gallery's title font and place
+      static float mid = -1;
+      if (mid < 0) mid = halo_text_mid(RG_FONT_TITLE, AH_MID_TEXT);
+      rw_text(w.it[0], RG_FONT_TITLE, wx_city[page].name, mid, 0, P.X(RG_TITLE_X + L.dx), P.Y(RG_TITLE_Y + L.dy), s, GL_TEXT, k,
+              &halo_black, 0);
+#else
       rw_text(w.it[0], *L.font, wx_city[page].name, R.mid, 0, P.X(RW_CITY_X + L.dx), P.Y(RW_CITY_Y + L.dy), s, L.color, k,
               &halo_black, L.spacing);
+#endif
       halo_view_commit(w.it[0], v);
       break;
+    }
     case FL_WXTEMP: {
       HaloRoll &r = *w.roll;
       const RwSpot at = rw_at(L, RW_AT_TEMP);
@@ -554,7 +564,7 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
           rw_text(w.it[1 + j], gl_w_n26, ww_deg[page][j], ww_deg_mid, 2, P.X(RW_HDEG_X + L.dx), P.Y(y), s, GL_TEXT, k, &pl, 0);
           if (L.icons) image_at(w.it[1 + RW_COLS + j], *L.icons[ww_kind(page, j)], P.X(RW_HICON_X + L.dx), P.Y(y), s, k);
           else w.it[1 + RW_COLS + j].alpha = 0;
-          rw_text(w.it[1 + 2 * RW_COLS + j], *L.font, ww_hour[j], R.mid, 0, P.X(RW_HTIME_X + L.dx), P.Y(y), s,
+          rw_text(w.it[1 + 2 * RW_COLS + j], *L.font, !j && lang_ru(FL_HOURLY) ? ww_now_h : ww_hour[j], R.mid, 0, P.X(RW_HTIME_X + L.dx), P.Y(y), s,
                   j ? L.color2 : GL_TEXT, k, &pl, L.spacing);
           for (int q = 0; q < 3; q++) halo_view_commit(w.it[1 + q * RW_COLS + j], v);
         }
@@ -588,6 +598,9 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
   }
 }
 
+#ifdef HALO_WATCH_WIDE
+static bool ah_owns(const FaceScreen &S);  // (apphead.h: an app that draws the top line itself — no second time)
+#endif
 // The layers that do not page: the time in the corner, the page dots in a row
 static void wx_layout_static(const FaceScreen &S, int i, float a, const HaloView &v0) {
   const FaceLayer &L = S.layers[i];
@@ -596,7 +609,11 @@ static void wx_layout_static(const FaceScreen &S, int i, float a, const HaloView
   v.x += L.dx * v0.s, v.y += L.dy * v0.s;
   if (L.kind == FL_ARC) {
     HaloItem &c = R.pill;
+#ifdef HALO_WATCH_WIDE
+    if (!L.font || ah_owns(S)) {
+#else
     if (!L.font) {
+#endif
       c.alpha = 0, halo_view_commit(c, v);
       return;
     }
@@ -676,7 +693,11 @@ static void wx_place(const FaceScreen &S, int i, int page, float *box, float &ax
   const FaceRun &R = S.run[i];
   const WxRun &w = R.pg[page];
   switch (L.kind) {
+#ifdef HALO_WATCH_WIDE
+    case FL_CITY: ax = RG_TITLE_X, ay = RG_TITLE_Y; break;
+#else
     case FL_CITY: ax = RW_CITY_X, ay = RW_CITY_Y; break;
+#endif
     case FL_WXTEMP: ax = rw_at(L, RW_AT_TEMP).x, ay = rw_at(L, RW_AT_TEMP).y; break;
     case FL_WXICON: ax = rw_at(L, RW_AT_ICON).x, ay = rw_at(L, RW_AT_ICON).y; break;
     case FL_WXHILO: ax = rw_at(L, RW_AT_WORD).x, ay = (rw_at(L, RW_AT_WORD).y + rw_at(L, RW_AT_HILO).y) / 2; break;

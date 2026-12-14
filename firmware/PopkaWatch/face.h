@@ -63,14 +63,15 @@ static inline float fsc(float v) {
 #define ST_PAD 30.0f                 // the number to the pill's right end
 #define ST_ICON "\uf54b"             // Font Awesome's shoe-prints
 
-static const char *const WEEKDAY[7] = {"ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"};
-static const char *const MONTH[12] = {"ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
-                                      "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"};
-// The full words for the date's two-line look (the weekday, then the day and the month in the genitive: "5 ДЕКАБРЯ")
-static const char *const WEEKDAY_WORD[7] = {"ВОСКРЕСЕНЬЕ", "ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА",
-                                            "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА"};
-static const char *const MONTH_WORD[12] = {"ЯНВАРЯ", "ФЕВРАЛЯ", "МАРТА", "АПРЕЛЯ", "МАЯ", "ИЮНЯ",
-                                           "ИЮЛЯ", "АВГУСТА", "СЕНТЯБРЯ", "ОКТЯБРЯ", "НОЯБРЯ", "ДЕКАБРЯ"};
+static const char *const WEEKDAY[7] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+static const char *const MONTH[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                                      "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+// The full words for the date's two-line look (the weekday, then the day and the month: "SATURDAY" / "5 DECEMBER");
+// Russian comes from lang.h (RU_WD_FULL, RU_MON_DATE)
+static const char *const WEEKDAY_WORD[7] = {"SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY",
+                                            "THURSDAY", "FRIDAY", "SATURDAY"};
+static const char *const MONTH_WORD[12] = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+                                           "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
 
 // ---------- Layers and screens ----------
 enum : uint8_t {
@@ -124,8 +125,12 @@ enum : uint8_t {
   FL_TALK,      // Agent: hold a finger on the face — ask, the answer comes (talk.h; the 2.06's home)
   FL_WLINK,     // Watch: the room receiver finds the watch and keeps it, a screen of its own (settings.h, wlink.h; the 4B)
   FL_THEMESET,  // Theme's switch and schedule on the watch: a screen of its own (settings.h, themeset.h; the 2.06)
-  FL_TILE,      // a device of the house as a card: Fluvy's tile (tile.h)
-  FL_MEDIA      // a media player: Sonos in the study (media.h)
+  FL_TIMER,     // Timer: saved timers, drums, the motor at the end, a screen of its own (settings.h, timer.h; the 2.06)
+  FL_TPART,     // a part of Timer's screens (a tile, the dial's ring, a button, a line…): where it stands, its size, its
+                // corners and colors — the screen's Timer draws it (timer.h TP_*); itself it draws nothing
+  FL_UPDSET,    // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
+  FL_TILE,      // a device of the house as a card: Fluvy's tile (tile.h) — 80 (timer 77, tpart 78, updset 79)
+  FL_MEDIA      // a media player: Sonos in the study (media.h) — 81
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -464,6 +469,9 @@ static bool fc_still;  // Always On (power.h): the clock and the date change wit
 // The layers' animations (the stars, the pixel art) stand still: from the moment the watch starts going into Always On
 // until the moment it starts coming back — in step with the move's start both ways (power.h sets it every frame)
 static bool fc_calm;
+// Always On's own check (the developer's text, wxble.h): minutes that turned while the face stood still, and how many of
+// them the Watch faces parts read (wface.h wf_read) — equal when every minute reached the screen (10 Dec 2026)
+static uint32_t fc_aod_turned, fc_aod_shown;
 // A float's own bits — for a view's hash: the layers drawn of their own records (agent.h, morph.h, flow.h, shift.h) draw
 // everything again when it changes, so the least change must count. At 1/64 (before 29 Nov 2026) Always On's 5 % zoom
 // was 3–4 steps: the dots stood still between them, then jumped — "it zooms, freezes, then snaps"
@@ -530,6 +538,7 @@ static int screen_pages(const FaceScreen &S);  // (how many pages it swipes thro
 #include "media.h"     // the media player (Fluvy's card) — the tile's helpers and its finger
 #endif
 #include "wxscreen.h"  // the Weather screen's layers
+#include "apphead.h"  // every app's top line on the watch held wide: the name at the left, the time at the right
 #include "settings.h"  // Display and Battery (HaloWatch's Settings sections)
 #if !HAS_RADIO  // (the Radio's main screen's parts: radio.h, in a firmware with the Radio)
 static inline void rd_part_free(FaceRun &) {}
@@ -657,6 +666,9 @@ static inline bool fl_section(uint8_t k) {
 #if HAS_PHONE
          || k == FL_PHONE
 #endif
+#if HAS_TIMER
+         || k == FL_TIMER
+#endif
 #if HAS_WLINK
          || k == FL_WLINK
 #endif
@@ -666,11 +678,12 @@ static inline bool fl_section(uint8_t k) {
 #if HAS_THEMESET
          || k == FL_THEMESET
 #endif
+#if HAS_UPDSET
+         || k == FL_UPDSET
+#endif
       ;
 }
-static void face_layer_build(const FaceScreen &S, int i) {
-  const FaceLayer &L = S.layers[i];
-  FaceRun &R = S.run[i];
+static void face_layer_clear(FaceRun &R) {
   wx_layer_free(R);
 #if HAS_STARS
   stars_layer_free(R);
@@ -707,6 +720,11 @@ static void face_layer_build(const FaceScreen &S, int i) {
   new (&R) FaceRun();
   R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
   R.ax = R.ay = NAN;  // not drawn yet
+}
+static void face_layer_build(const FaceScreen &S, int i) {
+  const FaceLayer &L = S.layers[i];
+  FaceRun &R = S.run[i];
+  face_layer_clear(R);
 #if HAS_SHADE
   if (L.kind == FL_SHADE) return;  // (its items: shade_rect.h, one panel)
 #endif
@@ -757,6 +775,9 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
 #if HAS_VACUUM
   if (L.kind == FL_VPART) return;  // (Vacuum's part: Vacuum draws it, vacuum.h)
+#endif
+#if HAS_TIMER
+  if (L.kind == FL_TPART) return;  // (Timer's part: Timer draws it, timer.h)
 #endif
 #if HAS_STARS
   if (L.kind == FL_STARS) return stars_layer_build(S, i);
@@ -828,6 +849,9 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #endif
 #if HAS_VACUUM
   if (L.kind == FL_VPART) return was.kind != L.kind;  // (Vacuum reads it every frame, vacuum.h)
+#endif
+#if HAS_TIMER
+  if (L.kind == FL_TPART) return was.kind != L.kind;  // (Timer reads it every frame, timer.h)
 #endif
   return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.spacing != L.spacing ||
          was.k != L.k || was.p != L.p || (L.kind == FL_CURVE && was.p3 != L.p3);
@@ -904,16 +928,23 @@ static void face_tick(float dt) {
     struct tm t;
     localtime_r(&now, &t);
     if (t.tm_min != fc_min || t.tm_hour != fc_hour) {
+      if (fc_still && fc_min >= 0) fc_aod_turned++;  // (not the first look on the way into Always On: face_still)
       fc_min = t.tm_min, fc_hour = t.tm_hour;
       snprintf(fc_time, sizeof(fc_time), "%02d:%02d", fc_shown_hour(fc_hour), fc_min);
       face_set_all(FL_CLOCK, fc_time, !fc_still);
     }
-    if (t.tm_yday != fc_yday) {  // "СБ, 5 ДЕК" — the mockup's format, in Russian on every board; the two-line look
-                                 // takes the full words (fc_wday, fc_day)
+    if (t.tm_yday != fc_yday) {  // "THU, 29 OCT" / «ПТ, 28 АВГ» (lang.h) — and the full words for the two-line look
       fc_yday = t.tm_yday;
+      if (lang_ru(FL_DATE))  // («ПТ, 28 АВГ»: a Russian date is day first — lang.h)
+        snprintf(fc_date, sizeof(fc_date), "%s, %d %s", RU_WD2[t.tm_wday], t.tm_mday, RU_MON3[t.tm_mon]);
+      else
+#ifdef HALO_ROUND
       snprintf(fc_date, sizeof(fc_date), "%s, %d %s", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon]);
-      snprintf(fc_wday, sizeof(fc_wday), "%s", WEEKDAY_WORD[t.tm_wday]);
-      snprintf(fc_day, sizeof(fc_day), "%d %s", t.tm_mday, MONTH_WORD[t.tm_mon]);
+#else
+      snprintf(fc_date, sizeof(fc_date), "%s, %s %d", WEEKDAY[t.tm_wday], MONTH[t.tm_mon], t.tm_mday);
+#endif
+      snprintf(fc_wday, sizeof(fc_wday), "%s", lang_ru(FL_DATE) ? RU_WD_FULL[t.tm_wday] : WEEKDAY_WORD[t.tm_wday]);
+      snprintf(fc_day, sizeof(fc_day), "%d %s", t.tm_mday, lang_ru(FL_DATE) ? RU_MON_DATE[t.tm_mon] : MONTH_WORD[t.tm_mon]);
       face_set_all(FL_DATE, fc_date, !fc_still);
     }
   }
@@ -1029,6 +1060,9 @@ static void screen_layout(int s, const HaloView &v) {
 #endif
 #if HAS_VACUUM
     if (L.kind == FL_VPART) continue;  // (Vacuum's part: its box — Vacuum's, vacuum.h)
+#endif
+#if HAS_TIMER
+    if (L.kind == FL_TPART) continue;  // (Timer's part: its box — Timer's, timer.h)
 #endif
     if (fl_dev(L.kind)) {
       if (!L.hidden) dv_layout(S, i, v);
@@ -1279,6 +1313,9 @@ static void screen_draw(int s) {
 #endif
 #if HAS_VACUUM
     } else if (L.kind == FL_VPART) {  // (Vacuum draws it)
+#endif
+#if HAS_TIMER
+    } else if (L.kind == FL_TPART) {  // (Timer draws it)
 #endif
 #if HAS_SCLOCK
     } else if (L.kind == FL_SCLOCK) {

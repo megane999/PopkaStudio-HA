@@ -114,27 +114,27 @@ static bool md_screen_playing(const FaceScreen &S) {
   return false;
 }
 
-// The state word in Russian (HA publishes "playing", "paused", "idle"…)
+// The state word (HA publishes "playing", "paused", "idle"…) — in the project's language (lang.h)
 static const char *md_state_ru(const char *s) {
-  if (!strcmp(s, "playing")) return "Играет";
-  if (!strcmp(s, "paused")) return "Пауза";
-  if (!strcmp(s, "idle")) return "Ожидание";
-  if (!strcmp(s, "off")) return "Выкл";
-  if (!strcmp(s, "on")) return "Вкл";
-  if (!strcmp(s, "unavailable")) return "Нет связи";
+  if (!strcmp(s, "playing")) return TR(FL_MEDIA, "Playing", "Играет");
+  if (!strcmp(s, "paused")) return TR(FL_MEDIA, "Paused", "Пауза");
+  if (!strcmp(s, "idle")) return TR(FL_MEDIA, "Idle", "Ожидание");
+  if (!strcmp(s, "off")) return TR(FL_MEDIA, "Off", "Выкл");
+  if (!strcmp(s, "on")) return TR(FL_MEDIA, "On", "Вкл");
+  if (!strcmp(s, "unavailable")) return TR(FL_MEDIA, "Unavailable", "Нет связи");
   return s;
 }
 
-// The word above the track under the clock — the state, always there when there is a track: "играет", "пауза",
-// "ожидание"… An unknown state shows as it came from HA
+// The word above the track under the clock — the state, always there when there is a track: "playing", "paused",
+// "idle"… (or «играет», «пауза», «ожидание»…). An unknown state shows as it came from HA
 static const char *md_line_state(const MdRun &r) {
   const char *s = !r.state[0] && r.playing ? "playing" : r.state;
-  if (!strcmp(s, "playing")) return "играет";
-  if (!strcmp(s, "paused")) return "пауза";
-  if (!strcmp(s, "idle")) return "ожидание";
-  if (!strcmp(s, "off")) return "выкл";
-  if (!strcmp(s, "on")) return "вкл";
-  if (!strcmp(s, "unavailable")) return "нет связи";
+  if (!strcmp(s, "playing")) return TR(FL_MEDIA, "playing", "играет");
+  if (!strcmp(s, "paused")) return TR(FL_MEDIA, "paused", "пауза");
+  if (!strcmp(s, "idle")) return TR(FL_MEDIA, "idle", "ожидание");
+  if (!strcmp(s, "off")) return TR(FL_MEDIA, "off", "выкл");
+  if (!strcmp(s, "on")) return TR(FL_MEDIA, "on", "вкл");
+  if (!strcmp(s, "unavailable")) return TR(FL_MEDIA, "unavailable", "нет связи");
   return s;
 }
 
@@ -318,7 +318,7 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
   if (L.text) halo_text(gl_md_n18, L.text, x0 + 26 * s, y0 + 22 * s, dim, alpha, 0, r.v.s);
   if (r.state[0] && L.font2) halo_text(*L.font2, md_state_ru(r.state), x1 - 26 * s, y0 + 22 * s, dim, alpha, 2, r.v.s);
   // The track and the artist
-  if (L.font) halo_text(*L.font, r.title[0] ? r.title : "Ничего не играет", x0 + 26 * s, y0 + 58 * s, ink, alpha, 0, r.v.s);
+  if (L.font) halo_text(*L.font, r.title[0] ? r.title : TR(FL_MEDIA, "Nothing playing", "Ничего не играет"), x0 + 26 * s, y0 + 58 * s, ink, alpha, 0, r.v.s);
   if (L.font2) halo_text(*L.font2, r.artist[0] ? r.artist : "", x0 + 26 * s, y0 + 98 * s, dim, alpha, 0, r.v.s);
 
   // The buttons: previous, play/pause, next
@@ -334,7 +334,7 @@ static void media_draw(const FaceLayer &L, float x, float y, int i, float alpha)
   // The volume: the tile's ruler, the hand at the level
   const float r0 = x0 + 28 * s, r1 = x1 - 28 * s, ry = y1 - 38 * s, span = r1 - r0, step = span / 12;
   const float at = r0 + span * r.p_vol.x / 100;
-  halo_text(gl_md_n18, "Громкость", r0, y1 - 70 * s, dim, alpha, 0, r.v.s);
+  halo_text(gl_md_n18, TR(FL_MEDIA, "Volume", "Громкость"), r0, y1 - 70 * s, dim, alpha, 0, r.v.s);
   char pc[8];
   snprintf(pc, sizeof(pc), "%d%%", (int)(r.p_vol.x + 0.5f));
   halo_text(gl_md_n18, pc, r1, y1 - 70 * s, dim, alpha, 2, r.v.s);

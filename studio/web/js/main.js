@@ -30,10 +30,12 @@ async function start() {
   $('mode-slide').querySelectorAll('.slide-opt').forEach((b) => ro.observe(b));
   initAbout();
   initUpdate();  // (a newer PopkaStudio: the number on the heart)
-  initStart((fresh) => {
+  initStart((fresh, other) => {
     if (state.mode === 'try' || (fresh && state.mode !== 'edit')) setMode('edit');  // (a new project: in Edit)
-    stage.mapView = null;
-    stage.fit();
+    if (fresh || other) {
+      stage.mapView = null;
+      stage.fit();
+    }
     thumbSoon(stage, 2500);
   }, ready);
   await load();
@@ -71,9 +73,12 @@ async function start() {
   built();
 }
 
-// A copy from the YouTube tab: no Add palette, no + New screen, no Reset (studio.css: body.yt-copy)
+// A copy from the YouTube tab: no + New screen, no Reset (studio.css: body.yt-copy); its palette — the ready project's kit
+let ytPid = null;
 function ytCopy() {
   document.body.classList.toggle('yt-copy', fromYoutube());
+  if (ytPid !== null && ytPid !== state.pid && stage) renderPalette(stage);  // (another project opened: its own palette)
+  ytPid = state.pid;
 }
 
 function history() {
